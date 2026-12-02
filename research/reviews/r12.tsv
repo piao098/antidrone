@@ -1,0 +1,26 @@
+core_id	decision	task_scope	fusion_level	quantitative_evidence	judgment
+C276	direct_core	counter-UAV friend/foe identification	CNN-LSTM fusion of RF, micro-Doppler and EO/IR	97.3% accuracy; false positives -42%; 96.2% hostile detection	Direct multimodal classification precedent, not continuous state fusion
+C277	background	machine-learning counter-drone systems	book-chapter review	No standalone result	Domain overview only
+C278	direct_core	fine-grained UAV type recognition	cross-attention alignment plus dynamic confidence gating	94.06% accuracy; concatenation 92.16%; best single 81.8%	Important evidence: most gain comes from concatenation and new gating adds only 1.9 points
+C279	background	deep-learning drone detection review	review	Covers 2020-2024 without standalone result	Direct-domain review, useful for challenges but not novelty proof
+C280	method_transfer	motor fault classification with heterogeneous sensors	physics-constrained graph neural fusion	Outperforms baselines on two datasets; values omitted	Graph construction with physical priors is transferable, task semantics are different
+C281	method_transfer	precision measurement from multiple sensors	adaptive weighted and improved Kalman fusion	Significant simulated/practical improvement; values omitted	Classical adaptive-fusion comparator, no learned conditional reliability
+C282	background	AI-augmented counter-UAV multisensor architectures	review and commercial-system comparison	Compares precision, mAP, range, response and robustness	Direct-domain metric map, not standalone evidence
+C283	background	reliable autonomous perception survey	review	No standalone result	General reliability taxonomy only
+C284	method_transfer	fault-tolerant fire sensing	anomaly preprocessing, learned reliability, DS belief update	Claims improved prediction under noise, drift, missing and faults; values omitted	Strong fault-trust update analogue, but classification and no target dynamics
+C285	background	vehicle navigation sensor fusion	review/system description	Claims improvement in urban canyons/tunnels; values omitted	Ownship navigation background only
+C286	method_transfer	multiple-anemometer measurement	fuzzy robust UKF plus optimized ELM decision fusion	Local RMSE -26.46% to -28.6%; global -27.1% and -14.0%	Quantified hierarchical learned/filter fusion comparator
+C287	method_transfer	INS/GNSS navigation under outage, heavy tails and soft faults	attention LSTM, covariance inflation, correntropy UKF and fault tests	Below 2 m during 60 s outage; detection above 95%, false alarm below 5%	Closest robust closed-loop reliability architecture, but ownship and strongly model-specific
+C288	exclude_task_reversed	mobile-robot path planning	CNN/LSTM/Transformer fusion into RL planner	No quantitative values in abstract	Planning/control rather than target-state estimation
+C289	method_transfer	cutting-tool remaining-life prediction	GNN plus cross-modal Transformer	MSE -26-41%, MAE -33-43%, R2 +6-12%	Useful relational temporal fusion architecture but different reliability target
+C290	exclude_domain	basketball fatigue monitoring	dual-stream physiological Transformer	AUC 0.93; 188 ms latency	Different domain and output semantics
+C291	method_transfer	robust real-time perception under sensor dropout	temporal gating, residual correction and attention	Below 43 ms, below 2.5 cm error, 94.5% top-1	Relevant claimed fault tolerance, but venue and evidence quality require verification
+C292	method_transfer	multisensor 3D reconstruction	CNN self-attention weighting	Reports 72.6% accuracy improvement	Attention-weight fusion precedent; metrics and comparisons appear insufficiently specified
+C293	exclude_domain	transformer winding-fault classification	vibration/acoustic CNN-BiLSTM attention	98.92% accuracy on controlled laboratory data	Good split practice but unrelated physical target and failure semantics
+C294	method_transfer	generic safety-critical multimodal decision making	attention, gated residuals and uncertainty heads	87.2% retrieval; 45 ms; 72% with two-thirds modalities missing	Conceptually relevant missing-modality test, but generic task and source quality limit evidential weight
+C295	sensor_frontend	single-RGB counter-drone detection	edge-aware lightweight detector	Claims high accuracy and low false alarms; values omitted	Direct domain but no multisensor fusion
+C296	method_transfer	IoT anomaly detection	hybrid attention CNN/RNN fusion	Claims better accuracy and latency; values omitted	Sensor-contribution attention is not causal or calibrated reliability
+C297	exclude_domain	liquid recognition from gas sensors	adaptive weighting plus CNN/RNN attention	No quantitative result in abstract	Different task and weak empirical evidence
+C298	method_transfer	underwater vehicle positioning with outliers	correntropy fuzzy adaptive Kalman fusion	Monte Carlo shows substantial improvement; values omitted	Relevant non-Gaussian robust covariance adaptation baseline
+C299	background	robot perception in maze environments	review	No standalone result	General fusion and synchronization background
+C300	method_transfer	machinery diagnostic classification	KL/entropy weighting plus CNN and voting	Claims superiority on Kaggle data; values omitted	Adaptive weighting analogue, but no target dynamics or calibrated uncertainty

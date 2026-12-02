@@ -1,0 +1,494 @@
+                                                   UAVD-Mamba: Deformable Token Fusion Vision Mamba for
+                                                                Multimodal UAV Detection
+                                                                Wei Li1 , Jiaman Tang1 ,Yang Li1 , Beihao Xia2 , Ligang Tan1 , Hongmao Qin1
+
+
+                                           Abstract— Unmanned Aerial Vehicle (UAV) object detection
+                                        has been widely used in traffic management, agriculture,
+                                        emergency rescue, etc. However, it faces significant challenges,
+                                        including occlusions, small object sizes, and irregular shapes.
+                                        These challenges highlight the necessity for a robust and
+                                        efficient multimodal UAV object detection method. Mamba
+                                        has demonstrated considerable potential in multimodal image
+arXiv:2507.00849v1 [cs.CV] 1 Jul 2025
+
+
+
+
+                                        fusion. Leveraging this, we propose UAVD-Mamba, a mul-
+                                        timodal UAV object detection framework based on Mamba
+                                        architectures. To improve geometric adaptability, we propose
+                                        the Deformable Token Mamba Block (DTMB) to generate
+                                        deformable tokens by incorporating adaptive patches from
+                                        deformable convolutions alongside normal patches from normal
+                                                                                                                      Fig. 1. Previous Vision Mamba [2] split the input image into the normal
+                                        convolutions, which serve as the inputs to the Mamba Block.                   patch, and our UAVD-Mamba split into the adaptive patch. (a) Normal patch
+                                        To optimize the multimodal feature complementarity, we design                 (blue dashed rectangular box), which uses convolution kernels with a stride
+                                        two separate DTMBs for the RGB and infrared (IR) modalities,                  equal to the patch size to split the input image into patches. (b) Adaptive
+                                        with the outputs from both DTMBs integrated into the Mamba                    patch (red dashed rectangular box), which uses deformable convolutions to
+                                        Block for feature extraction and into the Fusion Mamba Block                  split the input image into patches that can enhance geometric adaptability
+                                        for feature fusion. Additionally, to improve multiscale object                and obtain more discriminative features.
+                                        detection, especially for small objects, we stack four DTMBs at
+                                        different scales to produce multiscale feature representations,
+                                        which are then sent to the Detection Neck for Mamba (DNM).                    of complementary information. These challenges highlight
+                                        The DNM module, inspired by the YOLO series, includes
+                                        modifications to the SPPF and C3K2 of YOLOv11 to better                       the need for a more accurate, efficient, and robust multimodal
+                                        handle the multiscale features. In particular, we employ cross-               UAV object detection method.
+                                        enhanced spatial attention before the DTMB and cross-channel                     UAV object detection methods mainly use convolutional
+                                        attention after the Fusion Mamba Block to extract more dis-                   neural networks (CNNs) [3]–[7] and transformer-based mod-
+                                        criminative features. Experimental results on the DroneVehicle
+                                        dataset show that our method outperforms the baseline OAFA
+                                                                                                                      els [8], [9]. CNN-based methods exhibit limitations in
+                                        method by 3.6% in the mAP metric. Codes will be released at                   handling long-range dependencies, and transformer-based
+                                        https://github.com/GreatPlum-hnu/UAVD-Mamba.git.                              models suffer from high computational complexity. Mamba
+                                                                                                                      [10], with its efficient modeling and balanced complexity,
+                                                                 I. I NTRODUCTION                                     has shown exceptional performance in computer vision. In
+                                                                                                                      particular, Mamba also demonstrates its great potential in
+                                          UAV object detection has received wide attention in traffic
+                                                                                                                      multimodal fusion [11], [12], while significantly improving
+                                        management and urban governance [1]. However, it faces
+                                                                                                                      computational efficiency. The shapes of the targets are usu-
+                                        several challenges, such as occlusion by trees or buildings,
+                                                                                                                      ally irregular, requiring the object detector to have geometric
+                                        small target sizes, irregular shapes, shadows, etc. Traditional
+                                                                                                                      adaptability. However, when Mamba executes visual tasks
+                                        methods based on a single modality often struggle with low
+                                                                                                                      [13]–[15], it typically employs a fixed partition strategy
+                                        accuracy, limited generalization, and high sensitivity to noise.
+                                                                                                                      and cannot adaptively adjust the patching strategy to adapt
+                                        Multimodal approaches also face issues like multimodal
+                                                                                                                      to irregularly shaped objects [16], [17], causing a loss of
+                                        misalignment, data redundancy, and suboptimal integration
+                                                                                                                      information integrity for individual tokens and subsequently
+                                           This work is supported by the National Key Research and Development        impacting the accuracy of feature representation.
+                                        Program of China under Grant 2023YFB2504701, 2023YFB2504704, and                 To enhance the geometric adaptability for UAV detection,
+                                        the Open Project Program of Fujian Key Laboratory of Special Intelligent      we propose UAVD-Mamba, a multimodal UAV object de-
+                                        Equipment Measurement and Control under Grant No.FJIES2024KF07.
+                                        (Corresponding Author: Yang Li, Ligang Tan)                                   tection framework based on Mamba architectures. Specif-
+                                           1 Wei Li, Jiaman Tang, Yang Li, Ligang Tan, Hongmao Qin are with the
+                                                                                                                      ically, we introduce the Deformable Token Mamba Block
+                                        College of Mechanical and Vehicle Engineering, Hunan University, Chang-       (DTMB), which uses deformable and normal convolutions to
+                                        sha 410082, China. (email: great plum@163.com; tjm86464@gmail.com;
+                                        lyxc56@gmail.com; tlg9@163.com; qinhongmao@vip.sina.com)                      generate adaptive and normal patches. The normal patch and
+                                           2 Beihao Xia, School of Electronic Information and Communications,         adaptive patch are shown in Fig. 1. These patches are then
+                                        Huazhong University of Science and Technology, Wuhan, Hubei 430074,           fused to construct deformable tokens for improving feature
+                                        China, and also with Fujian Key Laboratory of Special Intelligent Equipment
+                                        Safety Measurement and Control, Fujian Special Equipment Inspection and       representation. To optimize performance for each modality,
+                                        Research Institute, Fuzhou 350008, China. (email: xbh hust@hust.edu.cn)       we design two separate DTMBs—one for RGB and one
+Fig. 2. An Overview of UAVD-Mamba. The RGB-IR image pairs are first resized and then sent to the FFAR for multimodal feature fusion. FFAR consists of
+four modules, including Cross-enhanced Spatial Attention, Deformable Token Mamba Block (DTMB), Fusion Mamba Block, and Cross Channel Attention.
+In FFAR, after being enhanced by spatial attention, these features are passed to the DTMB module and Fusion Mamba Block for multimodal fusion feature
+extraction. In particular, we design two separate DTMBs for RGB and IR modalities to improve the multimodal feature complementarity. In each DTMB,
+we use a deformable convolutional layer to generate the adaptive patch and the normal patch to form the deformable token, serving as inputs for the Mamba
+Block. The outputs of Mamba Blocks of the RGB and IR branches are integrated into the Fusion Mamba Block for feature fusion. Cross-channel attention
+further optimizes feature fusion and reduces redundancy. For multiscale object detection, the Multiscale Deformable Token Mamba Block (MDTMB) is
+designed by stacking four DTMBs for multiscale feature extraction. Finally, the multiscale fusion features are then sent to the Detection Neck for Mamba,
+and the detection head to generate the final detection results.
+
+
+
+for infrared. For multiscale object detection, DTMBs are                      IV presents the experimental setup and results. Finally, the
+stacked at different scales and processed by the Detection                    concluding remarks are given in Section V.
+Neck for Mamba (DNM), which incorporates YOLOv11-
+inspired modifications. Additionally, cross-enhanced spatial                                          II. R ELATED W ORK
+and channel attention further refine feature extraction, boost-               A. UAV Object Detection
+ing accuracy and discrimination. Our contributions are sum-
+                                                                                 Many UAV object detection methods have been pro-
+marized as follows:
+                                                                              posed over the years, including single-modal approaches
+   • We propose UAVD-Mamba, a multimodal UAV object                           and multi-modal approaches. In single-modal approaches,
+     detection framework based on Mamba architectures,                        [18] proposed an anchor box optimization method for small
+     leveraging the adaptive deformable token and the multi-                  object detection, and [19] designed an infrared enhancement
+     scale detection module for Mamba to improve accuracy                     framework using a kaleidoscope module and semantic feature
+     and robustness while reducing data redundancy.                           supplementation. For multi-modal approaches, [20] lever-
+   • To enhance geometric adaptability, we generate de-                       aged a Transformer backbone with visual prompts for RGB-
+     formable tokens by incorporating adaptive patches from                   IR feature extraction. [21] and [22] enhanced RGB-T/IR
+     deformable convolutions alongside normal patches from                    fusion via cross-modal interaction and cross-attention, while
+     convolutions, which serve as the inputs to the Mamba                     [23] employed adaptive fusion for improved robustness. To
+     Block. Two separate Deformable Token Mamba Blocks                        address redundancy and modality gaps, [24] proposed a
+     (DTMB) for RGB and infrared (IR) modalities are built                    fusion feature optimization network, and [25] introduced
+     to strengthen the multimodal feature complementarity.                    spatial offset modeling with deformable alignment for better
+   • To enable multiscale object detection, we stack four                     RGB-IR matching. However, Feature-level multi-modal fu-
+     DTMBs at different scales and propose the Detection                      sion might suffer from feature misalignment [23] and data
+     Neck for Mamba (DNM), incorporating specific modi-                       redundancy, while decision-level fusion [26] is affected by
+     fications to the SPPF and C3K2 of YOLOv11 to better                      inconsistencies in model results.
+     process features extracted by the Mamba modules.
+   The study is organized as follows. Section II reviews                      B. Mamba for Computer Vision Tasks
+related works. Section III gives an overview of the structure                   Mamba has shown great potential in visual tasks such
+of our model and then describes the main modules. Section                     as multimodal fusion and small object detection [10]. [11]
+designed the Cross-modal Fusion Mamba (CFM) module               Iir are passed through the spatial attention mechanism to
+                                                                                               s
+based on Mamba’s SS2D mechanism, enhancing small object          obtain the spatial attention Fm for each modality:
+distinguishability and improving class discrimination using             s
+local information. [12] applied Coupled Mamba to multi-                Fm = σ (fi×i (Cat (M ax (Im ) , M ean (Im ))))       (1)
+modal fusion, significantly improving its efficiency and accu-   where m ∈ {rgb, ir}, σ is the sigmoid function, fi×i
+racy. [14] explored Mamba for infrared small target detection    denotes the i × i convolution layer, Cat (·) denotes the con-
+(ISTD), treating local patches as visual sentences to capture    catenation operation, M ax (·) denotes the maximum value
+global information using the outer Mamba layer, thereby          and M ean (·) denotes the average value along the channel
+enhancing Mamba’s ability to capture critical local features.    dimension.
+However, as image data is represented as pixel matrices,            Conventional RGB-IR multimodal attention mechanisms
+which lack the inherent tokenization structure present in        typically rely on mutually exclusive division formulas [23].
+textual data [2], it’s difficult to design appropriate tokens    However, the features of the two modalities should enhance
+for Mamba with image processing. Current research utilizing      each other. Therefore, we multiply image Im , the RGB
+Mamba [13]–[15] for feature extraction divides images into                           s
+                                                                 spatial attention Frgb , and the IR spatial attention Firs
+                                                                                                                            to
+fixed square regions for tokenization, which reduces token       enhance feature extraction, and obtain the enhanced spatial
+integrity and feature accuracy, as well as ignores the irregu-   attention Fmcs
+                                                                                of each modality:
+larity of object shapes [27].
+                                                                                    cs         s      s
+                                                                                   Fm  = Im ⊗ Frgb ⊗ Fir                    (2)
+                       III. M ETHOD
+                                                                 where ⊗ denotes element-wise product operation.
+  In this section, we provide an overview of the proposed           Deformable Token Mamba Block. Mamba Block uses
+method, UAVD-Mamba, and then introduce the main com-             a fixed division to partition the image. This fixed-size patch
+ponents in our framework.                                        division can disrupt the integrity of individual token infor-
+                                                                 mation, which negatively impacts the accuracy of feature
+A. Overview
+                                                                 representation. As shown in Fig. 2b, we construct deformable
+   Our approach seeks to improve the geometric adaptabil-        tokens by integrating adaptive patches and normal patches.
+ity and multimodal feature extraction ability by leveraging      This operation can dynamically adjust the patch size ac-
+Mamba architectures in UAV object detection. As shown            cording to the image content, generating patches of varying
+in Fig. 2, a pair of RGB-IR images is fed into a dual-           shapes and enhancing image feature extraction. During the
+stream network, with the image size adjusted to a preset         computation process, the results of convolution Conv (·)
+input dimension. To obtain bimodal complementary features,       and deformable convolution DConv (·) [28] are added to
+we design two separate Deformable Token Mamba Blocks             efficiently control computational complexity and optimize
+(DTMB) for the RGB and infrared (IR) modalities, where           the gradient backpropagation while guaranteeing effective
+adaptive patches generated by deformable convolutions are        feature extraction. The formulas are as follows:
+added to normal patches to form deformable tokens that                                   cs             cs
+serve as inputs to the Mamba. To enable multiscale object                    Tm = Conv (Fm  ) + DConv (Fm  )                (3)
+detection, we stack four DTMBs at different scales and pro-      where Tm denotes the result obtained after patching Fm    cs
+pose the Detection Neck for Mamba (DNM), incorporating           through deformable tokens.
+specific modifications to better process features extracted
+                                                                    The deformable tokens are fed into the Mamba Block to
+by the DTMB. Spatial and channel attention mechanisms                                       M
+                                                                 obtain each modal feature Fm that is preliminarily processed
+are applied both before and after the Fusion Mamba Block
+                                                                 by the Mamba Block:
+(FMB) to enhance feature integration and reduce redundancy.
+                                                                                     M
+                                                                                    Fm = M amba (Tm )                       (4)
+B. Feature Fusion Anti-Redundancy Module
+                                                                 where M amba (·) denotes a Vision Mamba Block that is
+   As shown in Fig. 2(a), we put the Cross-enhanced Spatial
+                                                                 flattened using a four-way sequence modeling approach and
+Attention, DTMB, Fusion Mamba Block, and the Cross
+                                                                 combined with a residual network. Refer to [29] for more
+Channel Attention together to build a module called Fea-
+                                                                 details.
+ture Fusion Anti-Redundancy (FFAR). This module aims to
+                                                                    Fusion Mamba Block. To fully utilize the complemen-
+promote feature fusion complementarity while reducing data
+                                                                 tarity of the RGB and IR features, each modal feature is fed
+redundancy.
+                                                                 into the Fusion Mamba Block, and with the help of the state
+   Cross-enhanced Spatial Attention. The Cross-enhanced
+                                                                 transfer equation provided by the other modal feature, the
+Spatial Attention sub-module locates key spatial regions
+                                                                 information of each modality feature is fully supplemented,
+in RGB and IR images by cross-analyzing their spatial                                                     FM
+                                                                 and the complementary modal feature Fm        is obtained:
+features, enhancing attention allocation to critical regions,
+and improving the expression of image features. For each                       FM                        M     M
+                                                                                                                  
+                                                                              Frgb = F usionM amba Frgb     , Fir           (5)
+RGB-IR image pair, the image size is first resized to a square
+                                                                               FM                        M     M
+(Irgb ∈ RH×W ×3 and Iir ∈ RH×W ×1 ), and then Irgb and
+                                                                                                                  
+                                                                              Fir  = F usionM amba Fir     , Frgb           (6)
+Fig. 3. We propose the Detection Neck for Mamba (right side), incorporating specific modifications to the SPPF and C3K2 of the neck of YOLOv11
+(left side) to better process features extracted by the DTMB. The modified areas are highlighted with red dashed rectangles.
+
+
+                                                                                         n
+where F usionM amba (·) denotes the Fusion Mamba Block,                  where n=1,2,3, FDM represents the features after the nth pass
+                                                                                                                                  2
+which has two inputs and can extend the original state space             through the DTMB. Overall, in the study, we choose FDM      ,
+                                                                           3         4
+model (SSM) to a fusion FSSM. Compared to traditional                    FDM and FDM as inputs of Detection Neck for Mamba.
+single-input SSM, the former input in FSSM is the sequence
+to be processed, and the latter input generates the projection           D. Detection for Vision Mamba
+and time scale parameters.                                                  Our detection neck module is inspired by the YOLO
+   Cross Channel Attention. The complemented feature                     series and incorporates specific modifications to adapt to
+  FM                                                                     the multiscale features extracted by DTMB. Specifically,
+Fm     is fed into the channel attention mechanism to obtain
+                         c                       c                       the C3K2 module in the YOLO detection neck is replaced
+the channel attention Fm   for each modality, Fm    is denoted
+as:                                                                      with the Mamba Block to fully utilize the advantages of
+             Fmc
+                  = σ fmlp AvgP ool Fm    FM
+                                              
+                                                           (7)           the Mamba architecture, as shown in Fig. 3. In addition,
+                                                                         the original SPPF module applies the Mamba Block to the
+where fmlp denotes the shared multilayer perceptron, and                 features at each scale after max pooling. These enhancements
+AvgP ool (·) denote maximum pooling.                                     help improve detection performance. The features obtained
+   In traditional methods, channel attention for each modal-             from the Detection Neck for the Mamba Block are eventually
+ity is typically concatenated along the channel dimension.               passed into the Detection Head of YOLOv11. Our loss
+However, this approach often leads to significant information            function is similar to YOLOv11 [30], the total loss function
+redundancy and fails to effectively capture complementary                Ltotal is composed of classification loss Lcls , box loss Lbox ,
+information between modalities. Therefore, we propose a                  and distribution focal loss Ldf l :
+cross-channel attention scheme. The following operation is
+                                                                                    Ltotal = λclc Lcls + λbox Lbox + λdf l Ldf l         (11)
+performed for each modality. First, the complemented feature
+  FM
+Fm      is multiplied by its own channel attention, and then             where λcls , λbox , and λdf l are the coefficients for each loss
+divided by the channel attention of the other modality.                  term.
+Finally, the results from both modalities are summed to
+obtain the cross-channel attention feature Ff , denoted as:                                     IV. E XPERIMENTS
+                    FM      c
+                                                                         A. Experimental Setup
+                   Frgb  × Frgb  FFM × Fc
+              Ff =       c      + ir c ir                        (8)        Dataset and Metrics. We conducted experiments on the
+                        Fir         Frgb
+                                                                         DroneVehicle dataset [32], which contains 28,439 visible-
+The cross-channel attention feature Ff is sent to the follow-            infrared image pairs and 953,087 annotated bounding boxes
+ing Multiscale Deformable Token Mamba Block module. Ff                   in five categories, including car, truck, freight car, bus, and
+is the output of FFAR.                                                   van. The dataset is divided into 17,990 training sample pairs,
+                                                                         1,469 validation sample pairs, and 8,980 test sample pairs.
+C. Multiscale Deformable Token Mamba Block Module                        We use the labels of target objects from modality images with
+                                                                         more annotations as the ground truth. Following previous
+   We stack four DTMBs at different scales to enhance
+                                                                         studies [24], [31], we report the mean average precision
+multiscale object detection by adjusting the step size of
+                                                                         (mAP) with an intersection over union (IoU) threshold of
+patching in DTMB, as shown in Fig.2c. We put the feature
+                                                                         0.5 for evaluation.
+Ff into the DTMB and iterated it four times. The output of
+                                                                            Implementation Details. The experiments are carried out
+the first DTMB is used as the input for the next DTMB. The
+                                                                         on a single NVIDIA RTX 4090 GPU with 24 GB of memory.
+update process is written as:
+                                                                         We implement our algorithm with the PyTorch toolbox and
+                      1                                                  the SGD optimizer with a momentum of 0.937 and a weight
+                     FDM = DT M B (Ff )                          (9)
+                                                                         decay of 0.0005. The initial learning rate is set to 0.01 and
+                     n+1            n
+                    FDM  = DT M B (FDM )                        (10)     is eventually reduced to 0.0001 by cosine annealing. The
+                                                                 TABLE I
+D ETECTION RESULTS ( M AP, IN %) ON D RONE V EHICLE DATASET. N OTE THAT ALL DETECTORS LOCATE AND CLASSIFY VEHICLES WITH OBB HEADS .
+                     T HE BEST RESULTS ARE HIGHLIGHTED IN BOLD . A ND THE SECOND ONE IS MARKED WITH UNDERLINE .
+
+               Detectors              Input Category      Car       Truck         Freight-car       Bus       Van           mAP (%)↑
+      YOLOv11 (Base) (Github’24)                          96.4      74.4                54.2        95.0      56.3            75.3
+                                          RGB
+        Hu et al. (RS’23) [18]                            96.2      75.8                57.3        94.5      56.7            76.1
+         DAIK (TRGS’23) [31]                              90.2      71.6                57.4        89.9      50.2            71.7
+        I2 MDet (TRGS’23) [19]                            96.3      73.4                65.0        93.2      58.6            77.3
+                                            IR
+      YOLOv11 (Base) (Github’24)                          98.3      77.5                65.8        95.0      59.9            79.3
+         Hu et al. (RS’23) [18]                           98.0      79.5                67.2        94.8      58.6            79.6
+      VIP-Det (Drones’24) [20]                            90.4      78.5                61.4        89.8      57.5            75.5
+       M2FP (J-STARS’24) [21]                             95.7      76.2                64.7        92.1      64.7            78.7
+      C2 Former (TGRS’24) [22]                            90.2      68.3                64.4        89.8      58.5            74.2
+        SLBAF (MTA’24) [23]                               97.4      75.4                62.6        94.8      52.6            76.6
+                                         RGB+IR
+     Wang et al. (J-STARS’24) [24]                        90.4      72.6                68.4        89.2      64.1            76.9
+        OAFA (CVPR’24) [25]                               90.3      76.8                73.3        90.3      66.0            79.4
+        UAVD-Mamba (ours)                                 98.6      83.9                69.8        96.9      66.1            83.0
+
+
+
+batch size is 8. The training epoch is set to 100 epochs.          the accuracy of recognizing objects with similar shapes while
+Data augmentation is used to combine four training images          effectively reducing misidentifications in complex low-light
+into one to simulate different scene compositions and object       environments.
+interactions, and data augmentation is turned off in the last                                    TABLE II
+10 epochs. Before feature extraction, resize the image from                     PARAMETER S IZE AND C OMPUTATIONAL L OADS .
+840×712 to 640×640.
+                                                                             Method             mAP (%)       Params (M)        GFlops
+B. Results Comparisons
+                                                                      YOLOv11-RGB                75.2            18.2                21.3
+   Quantitative comparison. The quantitative results are
+shown in Tab. I. Among the multi-input methods, our UAVD-              YOLOv11-IR                79.3            18.2                21.3
+Mamba benefits from the deformable token specifically de-                    SLBAF               76.6            6.3                 93.3
+signed for Mamba, resulting in a significant improvement in                 C2 Former            74.2           132.5            100.9
+mAP compared to other methods. The mAP value reaches                   UAVD-Mamba                83.0            39.7                38.9
+83.0%, which is 3.6% higher than the baseline OAFA [25]
+method. Additionally, the detection metrics in car, truck, bus
+and van are the best among all. The detection performance                                     TABLE III
+for car is excellent, reaching 98.6%. Bus also achieved a             I NFERENCE SPEED : VELOCITY CONVERSION ON D RONE V EHICLE
+high detection average precision of 96.9%. The detection           DATASET. T HE BASE MODEL IS YOLOV 11. T HE F DENOTES FFAR, AND
+performance for truck is relatively good at 83.9%, though               D DENOTES DTMB. UAVD-M AMBA -FAST IS BASE +DTMB.
+lower than that for car and bus. The freight car category
+shows comparatively lower performance of 69.8%, and van                      Method             A6000 (FPS)     4090 (FPS)      mAP (%)
+of 66.1%.                                                                    SLBAF                  63.2             34.0            76.6
+   Qualitative Comparison. Our detection model is based on                    OAFA                  33.1             17.8            79.4
+improvements on YOLOv11. Therefore, we use YOLOv11                   UAVD-Mamba-FAST                45.0             24.2            81.7
+as the base model and compare our detection results with               UAVD-Mamba                   26.8             14.4            83.0
+the base model in RGB and IR modalities. Fig. 4 shows
+the visual detection results of our method and the base
+model. The columns from the first to the last are groundtruth      C. Model Parameter and Inference Speed
+RGB, groundtruth IR, base RGB, base IR, and UAVD-                     Tab. II shows the model parameter size and floating-
+Mmaba. The first row is detection results at daytime, base         point computation load, and our UAVD-Mamba achieves
+RGB, and base IR perform poorly in recognizing the cor-            the highest mAP among all object detection methods, with
+rect category. Due to substantial information loss in RGB          fewer parameters and GFlops, achieving an excellent balance
+images at night and the loss of texture in infrared (IR)           between resource efficiency and detection accuracy. Tab. III
+images, using either RGB or IR images can lead to false            shows the inference speed and detection accuracy. To im-
+positive or category error issues. In contrast, our model fully    prove the inference speed, we also propose the fast version
+leverages the rich texture information in multimodal data,         of UAVD-Mamba, called UAVD-Mamba-FAST, which only
+exhibiting exceptional detection accuracy, particularly under      includes DTMB, without FFAR and DNM. It achieves 45.0
+low-light conditions. This advantage significantly improves        FPS on the A6000 and 24.2 FPS on the 4090, with a mAP of
+Fig. 4. Detection results on DroneVehicle dataset. The confidence threshold is set to 0.6. The base model is YOLOv11. We visualize Ground truth in
+RGB and IR images, and the detection results of Base RGB (3rd column), Base IR (4th column), and our method (5th column). We note that the baseline
+method, OAFA, is not open-source, and thus we choose Base RGB and Base IR for comparison. Base RGB and Base IR are single-modality methods,
+and our method is a multimodal fusion method. For simplicity, the detection results of our method, UAVD-Mamba, are visualized in the IR images. There
+exist several incorrectly detected objects (red dashed circles) in the Base RGB and Base IR, including false positives (FP) and category errors (CE). In
+contrast, our UAVD-Mamba can correctly detect the objects (blue dashed circles) in those areas, demonstrating our superiority.
+
+
+
+81.7%, outperforming the multimodal SOTA method OAFA                           patch and the adaptive patch to generate the deformable
+[25]. This demonstrates significant potential for the practical                tokens, which can capture more discriminative features while
+application of UAV object detection.                                           retaining the information of the normal patch.
+
+                                                                               E. Ablation Experiment
+                                                                                  Tab. IV presents the ablation results, highlighting the
+                                                                               effectiveness of the DTMB, FFAR, and DNM modules on
+                                                                               the performance of our UAVD-Mamba. The base model for
+                                                                               comparison is YOLOv11. Initially, we evaluate the stan-
+                                                                               dalone performance of the DTMB module. Adding DTMB
+                                                                               to YOLOv11 leads to an improvement in mAP from 79.6%
+                                                                               to 81.7% (+2.1%). Next, incorporating the FFAR module
+                                                                               into the base+DTMB configuration further boosts the mAP
+                                                                               by 2.7% compared to the base model. Finally, optimizing
+                                                                               the YOLO detection neck with the DNM module on top of
+Fig. 5. Visualization of the normal patches (blue) and the adaptive patches
+(red), shown in the partially enlarged drawing (view). For simplicity, we      base+DTMB+FFAR results in a 3.4% improvement. Notably,
+draw the patches near vehicles for demonstration. Normal patches are           the DTMB module contributes the most to the performance
+square-shaped, while our patches have irregular shapes, allowing them to       gains. These results demonstrate the effectiveness of the
+better adapt to targets of varying shapes. In this way, the deformable image
+tokens generated by adding normal patches and adaptive patches can capture     DTMB, FFAR, and DNM modules in enhancing the accuracy
+more discriminative features for the Mamba blocks while retaining the          of our UAVD-Mamba model.
+information of the normal patches.
+                                                                                                          TABLE IV
+                                                                                A BLATION STUDY ON D RONE V EHICLE DATASET. T HE BASE MODEL IS
+D. Visualization
+                                                                                        YOLOV 11. F DENOTES FFAR, D DENOTES DTMB.
+  The adaptive patches (red) and the normal patches (blue)
+near the vehicles are visualized in Fig. 5, and RGB and IR                           Method          DTMB        FFAR       DNM         mAP (%)
+modalities are used to generate multimodal fusion features.                            Base                                                79.6
+Normal patches have a smaller scope with a square shape,                             Base+D             ✓                              81.7 (+2.1%)
+capturing only partial image features. In contrast, adaptive
+                                                                                    Base+D+F            ✓          ✓                   82.4 (+2.7%)
+patches can adaptively adjust the shape of the patch and
+                                                                                  UAVD-Mamba            ✓          ✓          ✓       83.0 (+3.4%)
+can extract important feature regions. We add the normal
+Fig. 6. Ablation experiment detection results on DroneVehicle dataset. The confidence threshold is set to 0.6. The results of our complete method are in
+the last column, with the fewest false positive samples, proving the effectiveness of our approach.
+
+
+
+  As shown in Fig. 6, UAVD-Mamba excels in detecting
+occluded and small targets while effectively reducing false
+detections of similar objects such as trees, roads, and lane
+markings. Its performance improvements stem from several
+key optimizations: DTMB, combined with deformable con-
+volutions and multiscale stacking, enhances the detection of
+occluded and small targets; cross-enhanced spatial attention
+and cross-channel attention improve feature differentiation,
+enabling more accurate target recognition while minimizing
+background interference. Additionally, the independent pro-                   Fig. 7. Illustration of freight cars and trucks in RGB and IR images.
+cessing of RGB and infrared data, integrated with Mamba                       There are significant similarities between freight cars and trucks, making it
+                                                                              difficult to distinguish between the two categories.
+Block for feature fusion, maximizes the utilization of multi-
+modal information, allowing UAVD-Mamba to maintain high
+detection accuracy even in complex environments.
+                                                                              irregular shapes. By designing separate Deformable To-
+F. Limitation                                                                 ken Mamba Blocks (DTMB) for RGB and infrared (IR)
+   We observed that the detection accuracy of freight cars                    modalities, we can improve the multimodal feature comple-
+in UAVD-Mamba is lower than that of OAFA. As shown in                         mentarity. Additionally, incorporating a multiscale detection
+Fig. 7, due to the similar shapes between freight cars and                    neck for mamba and modifications to YOLOv11’s SPPF
+trucks, it is difficult to clearly distinguish between the two                and C3K2 components further strengthen feature processing,
+using IR images alone. Although RGB images offer texture                      enhancing object detection performance across diverse scales
+information, distinguishing between the two categories re-                    and modalities. Our method can achieve higher accuracy with
+mains challenging for our method when the texture details                     fewer parameters while reducing data redundancy. Future
+are insufficient, even for human annotators. Moreover, the                    work focuses on few-shot learning for multimodal UAV
+limited number of freight car labels also degrades accuracy.                  detection.
+In future work, we will focus on utilizing the texture infor-
+mation in RGB images and few-shot multimodal fusion to                                                     R EFERENCES
+improve the detection accuracy of freight cars.
+                                                                               [1] M. Yuan, X. Shi, N. Wang, Y. Wang, and X. Wei, “Improving rgb-
+                          V. C ONCLUSION                                           infrared object detection with cascade alignment-guided transformer,”
+                                                                                   Inf. Fusion, vol. 105, p. 102246, 2024.
+   In this paper, we propose UAVD-Mamba, a multimodal                          [2] A. Gu and T. Dao, “Mamba: Linear-time sequence modeling with
+UAV object detection framework based on Mamba architec-                            selective state spaces,” 2023, arXiv:2312.00752.
+                                                                               [3] J. Li, X. Liang, S. Shen, T. Xu, J. Feng, and S. Yan, “Scale-aware fast
+tures. We generate adaptive deformable tokens for Mamba                            r-cnn for pedestrian detection,” IEEE Trans. Multimedia, vol. 20, pp.
+Blocks to enhance the feature extraction of objects with                           985–996, 2017.
+ [4] T. Agrawal and S. Urolagin, “Multi-angle parking detection system               using deep learning on optical and lidar data,” in IEEE 19th Int. Conf.
+     using mask r-cnn,” in Proc. 2nd Int. Conf. Big Data Eng. Technol.,              Intell. Transp. Syst. (ITSC). IEEE, 2016, pp. 271–276.
+     2020, pp. 76–80.                                                           [27] P. Garcı́a-Molina, J. Rodrı́guez-Mediavilla, and J. J. Garcı́a-Ripoll,
+ [5] W. Zhang, S. Wang, S. Thachan, J. Chen, and Y. Qian, “Deconv r-cnn              “Quantum fourier analysis for multivariate functions and applications
+     for small object detection on remote sensing images,” in IEEE Int.              to a class of schrödinger-type partial differential equations,” Phys. Rev.
+     Geosci. Remote Sens. Symp. (IGARSS), 2018, pp. 2483–2486.                       A, vol. 105, p. 012433, 2022.
+ [6] B. K. Sai and T. Sasikala, “Object detection and count of objects in       [28] X. Zhu, H. Hu, S. Lin, and J. Dai, “Deformable convnets v2: More
+     image using tensor flow object detection api,” in Int. Conf. Smart Syst.        deformable, better results,” in Proc. IEEE/CVF Conf. Comput. Vis.
+     Invent. Technol. (ICSSIT), 2019, pp. 542–546.                                   Pattern Recognit. (CVPR), 2019, pp. 9308–9316.
+ [7] B. Kayalibay, G. Jensen, and P. van der Smagt, “Cnn-based segmen-          [29] S. Peng, X. Zhu, H. Deng, L.-J. Deng, and Z. Lei, “Fusionmamba:
+     tation of medical imaging data,” 2017, arXiv:1701.03056.                        Efficient remote sensing image fusion with state space model,” IEEE
+ [8] J.-F. Hu, T.-Z. Huang, L.-J. Deng, H.-X. Dou, D. Hong, and G. Vivone,           Trans. Geosci. Remote Sens., vol. 62, pp. 1–16, 2024.
+     “Fusformer: A transformer-based fusion network for hyperspectral           [30] G. Jocher, “ultralytics/yolov11,” https://github.com/ultralytics/ultralytics,
+     image super-resolution,” IEEE Geosci. Remote Sens. Lett., vol. 19,              sep.2024.
+     pp. 1–5, 2022.                                                             [31] A. Wang, H. Wang, Z. Huang, B. Zhao, and W. Li, “Directional
+ [9] S. Peng, C. Guo, X. Wu, and L.-J. Deng, “U2net: A general framework             alignment instance knowledge distillation for arbitrary-oriented object
+     with spatial-spectral-integrated double u-net for image fusion,” in             detection,” IEEE Trans. Geosci. Remote Sens., vol. 61, p. 1–14, 2023.
+     Proc. 31st ACM Int. Conf. Multimedia. (ACM Multimedia), 2023, pp.          [32] Y. Sun, B. Cao, P. Zhu, and Q. Hu, “Drone-based rgb-infrared
+     3219–3227.                                                                      cross-modality vehicle detection via uncertainty-aware learning,” IEEE
+                                                                                     Trans. Circuits Syst. Video Technol., vol. 32, pp. 6700–6713, 2022.
+[10] L. Zhu, B. Liao, Q. Zhang, X. Wang, W. Liu, and X. Wang, “Vision
+     mamba: Efficient visual representation learning with bidirectional state
+     space model,” 2024, arXiv:2401.09417.
+[11] W. Li, H. Zhou, J. Yu, Z. Song, and W. Yang, “Coupled mamba:
+     Enhanced multi-modal fusion with coupled state space model,” 2024,
+     arXiv:2405.18014.
+[12] K. Ren, X. Wu, L. Xu, and L. Wang, “Remotedet-mamba: A hybrid
+     mamba-cnn network for multi-modal object detection in remote sens-
+     ing images,” 2024, arXiv:2410.13532.
+[13] Z. Cao, X. Wu, L.-J. Deng, and Y. Zhong, “A novel state space model
+     with local enhancement and state sharing for image fusion,” in Proc.
+     32nd ACM Int. Conf. Multimedia. (ACM Multimedia), 2024, pp. 1235–
+     1244.
+[14] T. Chen, Z. Tan, T. Gong, Q. Chu, Y. Wu, B. Liu, J. Ye, and
+     N. Yu, “Mim-istd: Mamba-in-mamba for efficient infrared small target
+     detection.” 2024, arXiv:2403.02148.
+[15] S. Wang, C. Wang, C. Shi, Y. Liu, and M. Lu, “Mask-guided mamba
+     fusion for drone-based visible-infrared vehicle detection,” IEEE Trans.
+     Geosci. Remote Sens., vol. 62, p. 1–12, 2024.
+[16] H. Shen, Z. Wan, X. Wang, and M. Zhang, “Famba-v: Fast vision
+     mamba with cross-layer token fusion,” 2024, arXiv:2409.09808.
+[17] W. Zhou, S.-i. Kamata, H. Wang, M. S. Wong, and H. C.
+     Hou, “Mamba-in-mamba: Centralized mamba-cross-scan in tokenized
+     mamba model for hyperspectral image classification,” Neurocomput-
+     ing, vol. 613, p. 128751, 2025.
+[18] S. Hu, F. Zhao, H. Lu, Y. Deng, J. Du, and X. Shen, “Improving
+     yolov7-tiny for infrared and visible light image object detection on
+     drones,” Remote Sens., vol. 15, p. 3214, 2023.
+[19] N. Zhang, Y. Liu, H. Liu, T. Tian, and J. Tian, “Oriented infrared
+     vehicle detection in aerial images via mining frequency and semantic
+     information,” IEEE Trans. Geosci. Remote Sens., vol. 61, pp. 1–15,
+     2023.
+[20] R. Chen, D. Li, Z. Gao, Y. Kuai, and C. Wang, “Drone-based
+     visible–thermal object detection with transformers and prompt tuning,”
+     Drones, vol. 8, p. 451, 2024.
+[21] J. Ouyang, P. Jin, and Q. Wang, “Multimodal feature-guided pre-
+     training for rgb-t perception,” IEEE J. Sel. Top. Appl. Earth Obs.
+     Remote Sens., vol. 17, p. 16041–16050, 2024.
+[22] M. Yuan and X. Wei, “C 2 former: Calibrated and complementary
+     transformer for rgb-infrared object detection,” IEEE Trans. Geosci.
+     Remote Sens., vol. 62, pp. 1–12, 2024.
+[23] X. Cheng, K. Geng, Z. Wang, J. Wang, Y. Sun, and P. Ding, “Slbaf-net:
+     Super-lightweight bimodal adaptive fusion network for uav detection
+     in low recognition environment,” Multimedia Tools Appl., vol. 82, pp.
+     47 773–47 792, 2023.
+[24] J. Wang, C. Xu, C. Zhao, L. Gao, J. Wu, Y. Yan, S. Feng, and
+     N. Su, “Multi-modal object detection of uav remote sensing based
+     on joint representation optimization and specific information enhance-
+     ment,” IEEE J. Sel. Top. Appl. Earth Obs. Remote Sens., vol. 17, p.
+     12364–12373, 2024.
+[25] C. Chen, J. Qi, X. Liu, K. Bin, R. Fu, X. Hu, and P. Zhong,
+     “Weakly misalignment-free adaptive feature alignment for uavs-based
+     multimodal object detection,” in Proc. IEEE/CVF Conf. Comput. Vis.
+     Pattern Recognit. (CVPR), 2024, pp. 26 836–26 845.
+[26] T. Kim and J. Ghosh, “Robust detection of non-motorized road users
+

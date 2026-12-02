@@ -1,0 +1,1159 @@
+                                         IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                                1
+
+
+
+
+                                                               Learning Selective Sensor Fusion for
+                                                                        States Estimation
+                                                   Changhao Chen*, Stefano Rosa, Chris Xiaoxuan Lu, Bing Wang, Niki Trigoni, Andrew Markham
+
+
+
+
+                                            Abstract—Autonomous vehicles and mobile robotic systems are
+                                         typically equipped with multiple sensors to provide redundancy.
+                                         By integrating the observations from different sensors, these
+arXiv:1912.13077v2 [cs.CV] 18 May 2022
+
+
+
+
+                                                                                                                          RGB Image       Visual Encoder
+                                         mobile agents are able to perceive the environment and estimate
+                                         system states, e.g. locations and orientations. Although deep                                                         Multimodal Reweighted
+                                                                                                                                                                feature     feature
+                                         learning approaches for multimodal odometry estimation and                                                                                    Relative
+                                         localization have gained traction, they rarely focus on the issue                Depth Image
+                                                                                                                                          Depth Encoder                                pose
+
+                                         of robust sensor fusion - a necessary consideration to deal
+                                         with noisy or incomplete sensor observations in the real world.
+
+
+
+
+                                                                                                                                         LSTM
+
+                                                                                                                                                LSTM
+
+                                                                                                                                                       LSTM
+                                         Moreover, current deep odometry models suffer from a lack of                                                                                  Global
+                                         interpretability. To this extent, we propose SelectFusion, an end-                              Inertial Encoder                              pose
+                                                                                                                                                                   SelectFusion
+                                                                                                                             IMU
+                                         to-end selective sensor fusion module which can be applied to
+                                         useful pairs of sensor modalities such as monocular images and
+                                         inertial measurements, depth images and LIDAR point clouds.
+                                         Our model is a uniform framework that is not restricted to                                      PointCloud Encoder
+                                         specific modality or task. During prediction, the network is able                PointCloud
+
+                                         to assess the reliability of the latent features from different               Fig. 1: An overview of the general framework to learn system
+                                         sensor modalities and estimate trajectory both at scale and
+                                         global pose. In particular, we propose two fusion modules -                   states from multiple sensor modalities. Our framework can
+                                         a deterministic soft fusion and a stochastic hard fusion, and                 selectively utilize the suitable features for solving problems to
+                                         offer a comprehensive study of the new strategies compared to                 improve both the accuracy and robustness.
+                                         trivial direct fusion. We extensively evaluate all fusion strategies
+                                         in both public datasets and on progressively degraded datasets
+                                         that present synthetic occlusions, noisy and missing data and
+                                         time misalignment between sensors, and we investigate the                     with applications to perception, planning and control. Despite
+                                         effectiveness of the different fusion strategies in attending the             different application scenarios, the rationale for sensor fusion
+                                         most reliable features, which in itself, provides insights into the           is more or less the same: many system state variables are
+                                         operation of the various models.                                              not always fully observable by a single sensor modality, and
+                                           Index Terms—Sensor Fusion, Localization, Feature Selection,                 combining different sensors that are complementary to each
+                                         Deep Neural Networks, Multimodal Learning, Visual-Inertial                    other can reduce the overall uncertainty, improving accuracy
+                                         Odometry, Point Cloud Odometry, Robot Navigation
+                                                                                                                       and/or robustness. Conventional sensor fusion methods resort
+                                                                                                                       to handcrafted design that heavily relies on human experience
+                                                                  I. I NTRODUCTION                                     and domain knowledge. Consequently, the developed fusion
+                                                                                                                       methods are often modality-specific and/or task-specific.
+                                            Mobile agents are often outfitted with multiple sensors. For
+                                         example, a self-driving vehicle is equipped with a combination                   Recently, there are growing interests in applying deep neural
+                                         of GPS, IMUs, cameras, and LIDAR. Making such mobile                          networks (DNNs) for learning to estimate system states in
+                                         agents fully autonomous and intelligent requires the ability                  an end-to-end manner, for example, solving Visual Odometry
+                                         of sensor fusion, a method that can effectively exploit the                   (VO) [20], [45], [53], Visual-Inertial Odometry (VIO) [7],
+                                         individual strengths of distinct sensors and coherently estimate              [35] or camera relocalization [6], [22]. Instead of building
+                                         the system states. Multimodal sensor fusion has long been                     analytical models by hand, they are achieved by learning
+                                         a central problem in robotics and computer vision [41],                       complex mapping functions directly from raw sensory data
+                                                                                                                       to target values. These end-to-end approaches are appealing
+                                           Changhao Chen is with the College of Intelligence Science and Technology,   due to the capability of deep networks to automatically extract
+                                         National University of Defense Technology, Changsha, 410073, China            features from high-dimensional raw data. However, despite the
+                                           Stefano Rosa is with Istituto Italiano di Tecnologia (IIT), Genoa, Italy
+                                           Chris Xiaoxuan Lu is with the School of Informatics, University of          long history of classical sensor fusion techniques, there is a
+                                         Edinburgh, Edinburgh, EH8 9AB, United Kingdom                                 lack of effective fusion strategies working on the deep feature
+                                           Bing Wang, Niki Trigoni and Andrew Markham are with the Department of       space, especially for the tasks of localization and odometry
+                                         Computer Science, University of Oxford, Oxford OX1 3QD, United Kingdom
+                                           *Corresponding author: Changhao Chen (changhao.chen@cs.ox.ac.uk)            estimation. These previous learning-based methods are not
+                                           This work was supported by EPSRC Program “ACE-OPS: From Au-                 explicitly modelling error sources in real-world usage. Without
+                                         tonomy to Cognitive assistance in Emergency OPerationS” (Grant number:        considering possible sensor errors, all features are directly fed
+                                         EP/S030832/1) and NFSC (Grant number: 62103427, 62073331)
+                                           The code of this work is available at https://github.com/changhao-          into other modules for further pose regression in [1], [6], [22],
+                                         chen/selective sensor fusion                                                  or simply concatenated as in [7]. These factors can possibly
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                 2
+
+
+
+cause troubles to the accuracy and safety of neural systems,          •  We create challenging datasets on top of current public
+when input data are corrupted or missing. Moreover, the fea-             datasets by considering seven different sources of sensor
+tures from different modalities are considered equally impor-            degradation, and conduct a new and complete study on
+tant in these methods, although the complementary property               the accuracy and robustness of deep sensor fusion in
+of different modalities requires systems to utilise deep features        presence of corrupted data.
+with regard to observation uncertainties or self/environmental         The reminder of the paper is organized as follows: Section
+dynamics.                                                           II contains a survey of related work; Section III presents a
+   For this reason, we present a generic framework that models      generic framework for multimodal sensor fusion; Section IV
+feature selection for robust sensor fusion, as illustrated in       introduces our proposed selective sensor fusion mechanism;
+Figure 1. This work mainly considers the problem of using           Section V evaluates SelectFusion applied to three multimodal
+a pair of sensor modalities, although it can be extended            models for relocalization and trajectory estimation through
+naturally to three or more modalities. As a case study, two         extensive experiments; Section VI finally draws conclusions.
+tasks - learning global localization and ego-motion estimation,
+are chosen to demonstrate the effectiveness of our proposed
+                                                                              II. BACKGROUND AND R ELATED W ORK
+selective sensor fusion. Our system is not restricted to specific
+modality, performing feature selection from four different          A. Learning-based Pose Estimation
+sensor data, i.e. RGB-images, inertial measurements, LIDAR          Visual-inertial Odometry: Recent work shows how it is
+point clouds and depth images. The selection process is             possible to learn to estimate odometry from inertial data using
+conditioned on the measurement reliability and the dynamics         recurrent neural networks [3], making deep visual-inertial
+of both self-motion and environment. Two alternative feature        odometry estimation possible. VINet [7] uses neural network
+weighting strategies are presented: soft fusion, implemented        to learn visual-inertial odometry, by directly concatenating
+in a deterministic fashion; and hard fusion, which introduces       visual and inertial features. VIOLearner [35] presents an online
+stochastic noise and intuitively learns to keep the most relevant   error correction module for deep visual-inertial odometry that
+feature representations, while discarding useless or misleading     estimates the trajectory by fusing RGB-D images with inertial
+information.                                                        data. DeepVIO [15] recently proposes a fusion network to
+   By explicitly modelling the selection process, we are able to    fuse visual and inertial features. This network is trained with
+demonstrate the strong correlation between selected features        a dedicated loss. However, this way of learning sensor fusion
+and environmental/measurement dynamics by visualizing the           does not expose the behaviour of the fusion module, while we
+sensor fusion masks, as illustrated in Figure 9. In the case        propose the use of an interpretable mask, that offers insight
+of estimating visual-inertial odometry, our results show that       into the usefulness of the input at any time. We observe
+features extracted from different modalities (i.e., vision and      that previous methods do not properly address the problem
+inertial motion) are complementary in various conditions: iner-     of learning a meaningful sensor fusion strategy, but simply
+tial features contribute more in presence of fast rotation, while   concatenate visual and inertial features in latent space.
+visual features are preferred during large translations (Figure     LIDAR Odometry: Learning LIDAR odometry has been
+11). Thus, the selective sensor fusion provides insights into the   explored by LO-Net [26], which exploits geometric consis-
+underlying strengths of each sensor modality, guiding future        tency for scan-to-scan motion estimation, while also learning
+multimodal system design. We demonstrate how incorporating          pose correction similarly to deep SLAM approaches, and can
+selective sensor fusion makes neural models robust to data          achieve accuracy comparable to traditional approaches [29].
+corruption typically encountered in real-world scenarios.           Fusion of LIDAR and visual information has been investigated
+   This paper builds on the work published in [4], and presents     in [13], which proposes to fuse LIDAR and visual information,
+a generic framework for selective sensor fusion in multimodal       but in their work the learning is limited to training a model
+deep pose estimation. This work extends the fusion strategies       for removal of moving objects rather than localization.
+from visual-inertial odometry to the problem of learning            Camera Relocalization Deep approaches have also been
+LIDAR-visual odometry and RGB-depth relocalization. To              devoted to visual localization. Posenet [22] is the first work
+summarise, the novel contributions of this work are as follows:     to use Convolutional Neural Networks (CNNs) for 6-DoF
+   • We present SelectFusion, a novel generic framework             pose regression from monocular images. PoseNet has been
+      to learn selective sensor fusion enabling more robust         further improved by combining CNNs and LSTMs for feature
+      and accurate odometry and localization in real-world          correlation [43], introducing temporal information [6], incor-
+      scenarios.                                                    porating spatial constraints [1] or by adding additional co-
+   • We show how our selective sensor fusion can be incorpo-        visibility constraints based on local maps and the estimated
+      rated into a uniform framework, not restricted by specific    odometry [49]. MS-Transformer [36] is a recent relocalization
+      modality or task, by learning odometry estimation or          work based on transformer architecture, achieving the state-
+      relocalization on fusing a pair of modalities from vision,    of-the-art results.
+      depth, inertial and LIDAR data.
+   • Our SelectFusion masks can be visualized and in-
+      terpreted, providing deeper insights into the relative        B. Multimodal Learning
+      strengths of each stream, and guiding future system             Multimodal learning aims to solve machine learning prob-
+      design.                                                       lems involving multiple data modalities. They are generally
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                             3
+
+
+
+categorized into aggregation-based and alignment-based fusion     7×7 to 5×5 and finally 3×3, with stride two for the first
+methods. The success of multimodal learning has been demon-       six layers. Each layer is followed by a ReLU nonlinearity
+strated in a wide range of applications, e.g. video captioning    except for the last one, and we use the features from the last
+[39], medical image retrieval [14], face recognition [8], ma-     convolutional layer aV as our visual feature. We initialize the
+nipulation [23], autonomous navigation [27] and body-sensor-      visual encoder with the weights of a model that was pre-trained
+networks [44]. Recently, [46] designs a Channel-Exchanging-       on the FlyingChairs dataset1 , since training from scratch would
+Network (CEN) that fuses multiple modalities by dynamically       require a larger amount of data compared with our dataset size.
+exchanging the channels of sub-networks. [25] proposes a             For a global relocalization task, we instead use Residual
+residual fusion network (RFN) based framework that auto-          Neural Network (ResNet) [16] to extract features from a
+matically extracts features and fuses multi-scale features. In    set of single images. Both structure and appearance features
+[38], [40], a shared layer is designed to transfer cross-modal    contribute to the retrieval of absolute poses in the 3D scene
+features, in which an inner product function of extracted         that has been visited before. Hence, visual features should
+features from two modalities is adopted to combine them for       capture the entire scene. We adopt ResNet18, consisting of 18
+domain transferring. This inner product method is similar to      layers convolutional layers with skip connections, and modify
+our soft fusion but for different purposes. However, there is a   it by introducing an average pooling layer and a full-connected
+lack of systematic study into the sensor fusion for deep state    layer at the end, that transform the features after ResNet18 to
+estimation, especially in learning based localization and pose    a d dimension visual feature aV .
+estimation, as discussed in Section II-A.                            In summary, given a set of images xV , we are able to extract
+                                                                  visual features aV ∈ Rd suited to the task via the Visual
+C. Attention Mechanism                                            Encoder (FlowNet) or (ResNet) fvision :
+
+   Our proposed selective sensor fusion is particularly related                              aV = fvision (xV ).                             (1)
+to attention mechanisms, that have been widely applied in
+                                                                     2) Inertial Feature Encoder: Inertial data streams have a
+neural machine translation [10], image caption generation [48],
+                                                                  strong temporal component, and are generally available at
+visual question answering [28] and video description [17].
+                                                                  higher frequency (∼100 Hz) than images (∼10 Hz). In order
+Limited by the fixed-length vector in embedding space, these
+                                                                  to model the temporal dependencies of consecutive inertial
+attention mechanisms compute a focus map to help the de-
+                                                                  measurements, we use a two-layer Bi-directional LSTM with
+coder, when generating a sequence of words. This is different
+                                                                  128 hidden states as the Inertial Feature Encoder finertial . In the
+from our design intention that the features selection works
+                                                                  deep VIO model, as shown in Figure 4, a window of inertial
+to fuse multimodal sensor fusion for deep pose estimation,
+                                                                  measurements xI between each two images is fed to the
+and cope with more complex error resources, and self-motion
+                                                                  inertial feature encoder in order to extract the d dimensional
+dynamics.
+                                                                  feature vector aI ∈ Rd :
+
+     III. L EARNING M ULTIMODAL R EPRESENTATIONS                                              aI = finertial (xI ).                          (2)
+   This section presents a uniform framework to learn mul-
+timodal representation for state estimation, which lays the          3) Depth Feature Encoder: In our work, depth image is
+foundation for selective sensor fusion. Figure 2, 3 and 4, show   exploited to solve the task of vision-depth based relocalization,
+a modular overview of the architecture, consisting of feature     as shown in Figure 2. Similar to the visual encoder designed
+encoders, feature fusion, temporal modelling and task solver.     for relocalization, we also use ResNet18 as depth feature
+                                                                  encoder, but replace the first layer of ResNet model with a 1-
+                                                                  channel convolutional network, considering that depth image
+A. Feature Encoders                                               is 1-channel rather than 3-channels. Hence, the input is a
+   1) Visual Feature Encoders: As visual feature encoders are     set of 1-channel depth images xD , and transformed into a
+used in both global relocalization and odometry estimation,       d dimensional features vector aD ∈ Rd via the depth encoder
+they are designed with respect to the property of each task for   fdepth :
+better feature extraction and utilization.                                                aD = fdepth (xD ).                    (3)
+   For a relative pose (odometry) estimation, latent represen-
+tations are extracted from a set of two consecutive monocular        4) Pointcloud Feature Encoder: The point clouds are a set
+images xV . Ideally, we want our visual encoder fvision to        of data in Cartesian coordinates, representing 3D structure
+learn geometrically meaningful features rather than features      in space. They are produced normally by LIDAR devices.
+overfitted with appearance or context. For this reason, in-       The sparse structure and irregular format of point cloud data
+stead of using a PoseNet model [22], as commonly found            make them hard to be processed directly by neural networks.
+in other DL-based VO approaches [50], [51], [53], we use          To allow convolutional neural networks (CNNs) to effectively
+a FlowNet-style architecture, i.e. FlowNetSimple [9] as our       process point cloud data, we convert them into a regular point
+feature encoder. Flownet provides features that are suited for    cloud matrix via the cylindrical projection [5], [26]:
+optical flow prediction, which highly contributes to the ego-                              α = arctan(y/x)/∆α                                (4)
+motion detection. The network consists of nine convolutional
+layers. The size of the receptive fields gradually reduces from     1 https://lmb.informatik.uni-freiburg.de/resources/datasets/FlyingChairs.en.html
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                            4
+
+
+
+
+                                                                                                        Temporal
+                                                                                                        modelling
+                              t                                            Depth Features
+                                                                                                                         Task
+                                                                                                                        Solver
+                                      Depth Image    Depth Encoder                                        LSTM
+         Time
+
+
+
+
+                                                                                              Feature               F     F      F
+                                                                                                          LSTM
+                                                                                               Fusion               C     C      C
+                                                                                                          LSTM                       Global
+                                                                            Visual Features                                          Poset
+
+
+
+                              t
+                                      RGB Image      Visual Encoder
+
+
+
+
+Fig. 2: An overview of our depth-vision relocalization (Task 1) architecture with proposed selective sensor fusion, consisting
+of depth and visual encoders, feature fusion, temporal modelling and task solver (global pose estimation).
+
+
+
+
+                             t-1
+                                                                                                        Temporal
+                                                                                                        modelling
+                                                                                                                         Task
+                                                                            Pointcloud Features                         Solver
+                                        Cylindrical Pointcloud Encoder                                    LSTM
+                                        Projection
+                              t
+         Time
+
+
+
+
+                                                                                              Feature               F     F      F
+                                                                                                          LSTM
+                                                                                               Fusion               C     C      C
+                                                                                                          LSTM
+                                                                                                                                     Poset
+                                                                            Visual Features
+
+                            t-1
+
+
+
+                                         Stacked
+                              t                      Visual Encoder
+                                         Images
+
+
+
+Fig. 3: An overview of our neural LIDAR-visual odometry (Task 2) architecture with proposed selective sensor fusion, consisting
+of visual and LIDAR encoders, feature fusion, temporal modelling and task solver (relative pose regression).
+
+
+
+
+                                                    Inertial Encoder
+                                                                                                        Temporal
+                                         Inertial                                                       modelling
+                             t-1
+                                                      LSTM
+
+                                                             LSTM
+
+                                                                    LSTM
+
+
+
+
+                                          Data
+                                                                                                                         Task
+                                                                           Inertial Features                            Solver
+                      IMU                                                                                 LSTM
+         Time
+
+
+
+
+                      IMU
+                                                                                             Feature                F     F      F
+                                                                                                          LSTM
+                                                                                              Fusion                C     C      C
+                                                                                                          LSTM
+                                                                                                                                      Poset
+                      IMU
+                      IMU                                                  Visual Features
+
+
+
+
+                                          Stacked      Visual Encoder
+                                          Images
+                                  t
+
+
+Fig. 4: An overview of our neural visual-inertial odometry (Task 3) architecture with proposed selective sensor fusion, consisting
+of visual and inertial encoders, feature fusion, temporal modelling and task solver (relative pose regression).
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                  5
+
+
+                           p
+              β = arcsin(z/ x2 + y 2 + z 2 )/∆β               (5)      Hence, the relation between the final system states yt and
+                                                                     the input features zt can be described via a recurrent neural
+where (x, y, z) are original coordinates in LIDAR coordinate         network and previous hidden states ht−1 :
+system, and (α, β) are new coordinates in the point cloud
+matrix. The new point cloud matrix is with a size of H × W ×                             yt = RNN(zt , ht−1 ).                    (8)
+C. Thepposition (α, β) of matrix is filled with the range value      We implemented three tasks based on this multimodal rep-
+r = x2 + y 2 + z 2 from the position (x, y, z) of original
+                                                                     resentation learning framework to estimate key system states
+point cloud.
+                                                                     from pairs of raw sensory data.
+  In this work, point cloud data are used to learn vision-
+                                                                        1) Task 1: Learning Vision-Depth Relocalization: The first
+LIDAR odometry, as shown in Figure 3 and hence we also
+                                                                     task is to exploit monocular RGB images and depth images
+use the FlowNet visual encoder to transform the input matrix
+                                                                     to perform global relocalization in the scenarios that have
+xP into a d dimensional point cloud feature aP ∈ Rd :
+                                                                     been visited before. As illustrated in Figure 2, depth and
+                                                                     RGB images are encoded into features by the Depth Encoder
+                     aP = fpointcloud (xP ).                  (6)
+                                                                     and Visual Encoder (ResNet), fused as new features through
+                                                                     Feature Fusion modules, and converted into global poses via
+                                                                     temporal modelling and task regression modules. The global
+B. Fusion Function                                                   pose y = [p, q] is composed by a 3-D position vector p ∈ R3
+   We now combine the high-level representation produced             and a quaternion q ∈ R4 for orientation. The objective is
+by each feature encoder from raw data sequences, with a              to minimize the L1 distance between the groundtruth values
+fusion function g that combines information from a pair of           [p̂, q̂] and predicted values [p, q] with the loss function:
+sensor modalities to extract the useful combined feature z for                                                     q
+a regression task:                                                                 L(θ)1 = |p̂ − p| + λ1 q̂ − ||q|| ,             (9)
+                        z = g(a1 , a2 ),                   (7)       where λ1 is a balance factor, which we choose as λ1 = 10 in
+where (a1 , a2 ) is any pair of sensor modality features from        our experiment. Here, L1 loss is chosen rather than L2 loss,
+visual aV , inertial aI , depth aD , and point cloud aP channels.    because L1 loss performs better and more stable [21].
+In this work, we specifically investigate the problem of fusing         2) Task 2: Learning Lidar-Vision Odometry: The second
+two sensor modalities for better demonstration on existing           task is to learn LIDAR-vision odometry. Different from global
+datasets, although our framework can extend naturally to             relocalization, odometry estimation produces relative poses
+exploit three or more modalities.                                    between two frames of images, which can adapt to new scenar-
+   There are several different ways to implement this fusion         ios. Global pose is achieved by integrating pose transforma-
+function. The current approach is to directly concatenate the        tions. As shown in Figure 3, the framework consists of Point
+two features together into one feature space (we call this           Cloud Encoder and Visual Encoder (FlowNet) that extract
+method direct fusion gdirect ). However, in order to learn a         features from LIDAR point cloud data and RGB images,
+robust sensor fusion model, we propose two fusion schemes –          Feature Fusion that combines LIDAR and visual features as a
+deterministic soft fusion gsoft and stochastic hard fusion ghard ,   new feature vector, and Temporal Modelling and Task Solver
+which explicitly model the feature selection process according       modules to transform features as system states. The network
+to the current environment dynamics and the reliability of the       outputs relative poses y = [p, r], consisting of a 3-dimensional
+data input. The fusion network is another deep neural network        translation vector p ∈ R3 , and a 3-dimensional Euler rotation
+module. Details will be discussed in Section IV.                     vector r ∈ R3 . The objective is to minimize the Mean Square
+                                                                     Error (MSE) of the relative poses to recover optimal neural
+                                                                     networks parameters θ:
+C. Temporal Modelling and Task Solvers
+                                                                                   L(θ)2 = ||p̂ − p||2 + λ2 ||r̂ − r||2 ,       (10)
+   The fundamental tenet of state estimation requires mod-
+elling temporal dependencies to derive accurate system states,       where [p̂, r̂] are groundtruth values, and λ2 is a scale factor
+e.g. relative poses. In the past, a state-space-model (SSM)          to balance between translational error and rotational error. λ2
+describes this temporal relation and evolution of system states.     is chosen as 100 in our experiment.
+Similarly, in our learning model, a recurrent neural network,           3) Task 3: Learning Visual-Inertial Odometry: The third
+i.e. Long Short-Term Memory (LSTM) network takes in the              task is to learn visual-inertial odometry, providing accurate
+input combined feature representation zt at time step t and          pose estimation by using visual and inertial sensors, which
+its previous hidden states ht−1 and models the dynamics              are widely deployed in mobile robotics, self-driving vehicles
+and connections between a sequence of features. The hidden           and drones. Similar to LIDAR-vision odometry, our model
+states ht contain the history of the features relevant to the        outputs the relative poses between two frames of images.
+task. After the recurrent network, a fully-connected layer           Figure 4 shows that visual and inertial features are extracted
+serves as the regressor, transforming the features to a system       from consecutive monocular images, and a sequence of inertial
+state yt , i.e. pose transformation or global pose, representing     data between two frames of images by FlowNet based Visual
+the motion transformation over a time window or a global             Encoder and LSTM based Inertial Encoder. The features are
+location/orientation.                                                combined as new features via Feature Fusion, and converted
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                                6
+
+
+
+
+                                                                                                                  Gumbel
+                                                                                                                  Softmax
+
+
+
+         Features 1                             Features 1                                   Features 1
+                                      New                                           New                                               New
+                                    Features                                      Features                                          Features
+
+         Features 2                             Features 2                                   Features 2
+
+                                                                      Soft Mask                                             Hard Mask
+
+
+                (a) Direct fusion                            (b) Soft fusion                                (c) Hard fusion
+
+               Fig. 5: An overview of three fusion methods: (a) direct fusion, (b) soft fusion and (c) hard fusion.
+
+
+into system states through Temporal Modelling and Task Re-                 B. Soft Fusion (Deterministic)
+gressor. The network produces pose transformation y = [p, r]                  We now propose a soft fusion scheme that explicitly and de-
+with a 3-dimensional translation vector p ∈ R3 , and a 3-                  terministically models feature selection. Similar to the widely
+dimensional rotation vector r ∈ R3 (the rotation vector is rep-            applied attention mechanism [17], [42], [48], this function re-
+resented by 3-dimensional Euler angles). By minimizing the                 weights each feature by conditioning on both sensor modality
+MSE of the predicted relative poses, the optimal parameters θ              channels, allowing the feature selection process to be jointly
+are recovered via:                                                         trained with other modules. The function is deterministic and
+                                                                           differentiable.
+               L(θ)3 = ||p̂ − p||2 + λ3 ||r̂ − r̂||2 ,              (11)
+                                                                              Here, a pair of continuous masks s1 and s2 are introduced
+where [p̂, r̂] are true relative poses, [p, r] are predicted values,       to implement soft selection of the extracted feature represen-
+and λ3 is a scale factor to balance between translational error            tations, before these features are passed to temporal modelling
+and rotational error. In our case, we choose λ3 as 100.                    and task solver:
+                                                                                              s1 = Sigmoid(MLP1 ([a1 ; a2 ]))                  (13)
+               IV. S ELECTIVE S ENSOR F USION                                                 s2 = Sigmoid(MLP2 ([a1 ; a2 ]))                  (14)
+
+   In this section, we propose SelectFusion, a generic frame-              where [a1 ; a2 ] denotes an operation function that concate-
+work to selectively learn multisensory representation from raw             nates features a1 and a2 . MLP is multilayer perceptron, a
+data. Intuitively, the features from each modality offer different         feedforward neural network that transforms features to fusion
+strengths for the task of state estimation. Our perspective is             mask space. The Sigmoid function makes sure that each of the
+that simply considering all features as that they are equally              features will be re-weighted in the range [0, 1]. This process
+important and correct, without any consideration of degrada-               is deterministically parameterised by the neural networks,
+tion and self/environmental dynamics, is unwise and will lead              conditioned on both the features a1 and features a2 . s1 and
+to unrecoverable drifts and errors. Therefore, we propose two              s2 represent soft masks applied to the features extracted from
+different selective sensor fusion schemes for explicitly learning          Modality One and Modality Two respectively.
+the feature selection process: soft (deterministic) fusion, and               Then, the visual and inertial features are element-wise
+hard (stochastic) fusion, as illustrated in Figure 6. In addition,         multiplied with their corresponding soft masks as the new
+we also present a straightforward sensor fusion scheme – direct            re-weighted vectors. The selective soft fusion function is
+fusion – as a baseline model for comparison.                               modelled as
+                                                                                             gsoft (a1 , a2 ) = [a1   s1 ; a2     s2 ].        (15)
+A. Direct Fusion
+  A straightforward approach for implementing sensor fusion                C. Hard Fusion (Stochastic)
+consists in the use of Multi-Layer Perceptrons (MLPs) to                      In addition to the soft fusion introduced above, we propose
+combine the features from the two sensor modality channels.                a variant of the fusion scheme – hard fusion. Instead of re-
+Ideally, the system learns to discriminate relevant features for           weighting each feature with a continuous value, hard fusion
+prediction in an end-to-end fashion. Hence, direct fusion is               learns a stochastic function that generates a binary mask that
+modelled as:                                                               either propagates the feature or blocks it. This mechanism
+                      gdirect (a1 , a2 ) = [a1 ; a2 ]               (12)   can be viewed as a switcher for each component of the
+                                                                           feature map, which is a stochastic layer implemented by a
+where [a1 ; a2 ] denotes an operation function that concatenates           parametrised Bernoulli distributions.
+features a1 and a2 , which are extracted from the Modality One                However, the stochastic layer cannot be trained directly
+and Two respectively.                                                      by back-propagation, as gradients will not propagate through
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                                                           7
+
+
+
+                                                                                                             Now we come to solve the problem of inferring this discrete
+              s          Soft Mask                                     s          Hard Mask
+                                                                                                          distribution in order to generate hard mask s. We apply the
+                                                                                                          so-called Gumbel-Softmax trick to convert the non-continuous
+                                                                    one_hot                               function into a continuous approximation by using the fact that
+        Soft Selection
+         Distribution
+                                                                                                          the distribution of a discrete random variable P (x = k) can
+                                                                    arg max                               be reparameterized by a random variable πk and a Gumbel
+                                                                                                          random variable k via
+        a_1       a_2                                           Hard Selection
+                                                                 Distribution                                              x = arg max(log πk + k ).                     (20)
+                                                                                                                                      k
+ Modality One Modality Two
+  Features     Features                                                                                      In practical, it is simple to implement this reparameteri-
+                                         Feature
+                                         Variable         𝛼                           𝜀     Random
+                                                                                            Variable
+                                                                                                          zation trick into our model. Figure 6 (b) shows the detailed
+                                                                                                          workflow of our proposed Gumbel-Softmax resampling based
+                                      Modality                        Modality
+                                                                                           Gumbel
+                                                                                                          hard fusion. The Gumbel-max trick [31] allows us to effi-
+                                        One         a_1       a_2       Two
+                                      Features                        Features            Distribution    ciently draw a hard mask s(i) from a categorical distribution
+                                                                                                                                   (i)                              (i)
+  (a)   Soft Fusion (Deterministic)                   (b) Hard Fusion (Stochastic)                        given the class vector πk and a Gumbel random variable k ,
+                                                                                                          and then an one-hot encoding performs ’binarization’ of the
+Fig. 6: An illustration of our proposed soft (deterministic) and                                          category:
+hard (stochastic) feature selection process.
+                                                                                                                                                       (i)     (i)
+                                                                                                                    s(i) = one hot(arg max[k + log πk ]),                (21)
+                                                                                                                                             k
+
+discrete latent variables. To tackle this, the REINFORCE                                                  where i ∈ [1, .., n] is the index of feature, k ∈ [1, 2]
+algorithm [32], [47] is generally used to construct the gra-                                              is the index of class vector for each feature. In this case,
+dient estimator. In our case, we propose to employ a more                                                 there are only two categories, indicating whether to select a
+lightweight method – Gumbel-Softmax resampling [19], [30]                                                 particular feature or not. This can be viewed as a process of
+to infer the stochastic layer of hard fusion, so that our hard                                            adding independent Gumbel perturbations to the discrete class
+fusion module can be trained in an end-to-end fashion as well.                                            variable. In practice, the random variable  is sampled from
+   Before training the model, the distribution of hard mask is                                            a Gumbel distribution, which is a continuous distribution on
+unknown. As each element of this mask s(i) is a single stochas-                                           the simplex that can approximate categorical samples:
+tic variable, we assume it to be under Bernoulli distribution,                                                       = − log(− log(u)), u ∼ Uniform(0, 1).               (22)
+which takes the value 1 with probability p and the value 0
+with probability q = 1 − p. As the entire mask s consists of n                                            In Equation 21 the argmax operation is not differentiable, so
+elements, it is under the binomial distribution with parameters                                           softmax function is used as an approximation:
+n, which is the discrete probability distribution of the number                                                                      (i)         (i)
+                                                                                                                          exp((log(πk + k )/τ )
+of successes in a sequence of n independent experiments.                                                      h(i) = P2                    (i)         (i)
+                                                                                                                                                             , k = 1, 2   (23)
+Therefore, instead of learning masks deterministically from                                                             j=1 exp((log(πk ) + k )/τ )
+features, hard masks s1 and s2 , representing the binary mask                                             where τ > 0 is the temperature that modulates the re-sampling
+for the features from two modalities, are re-sampled from                                                 process. Finally, h(i) is transformed into a binary mask s(i)
+a discrete Binomial distribution. This discrete distribution is                                           through the one hot function.
+                                                                                                                   (i)
+parameterized by α , which is learned by deep neural networks                                                The πk is jointly learned by deep neural networks in our
+and conditioned on features but with the addition of stochastic                                           models, and formulated as the parameters α = (πki )|i=1..n
+                                                                                                                                                                 k=1,2 ,
+noise:                                                                                                    conditioned on the concatenated feature vectors [a1 ; a2 ] from
+                                                                                                          two modalities:
+                     s1 ∼ p(s1 |a1 , a2 ) = Binomial(α )                                           (16)
+                                                                                                                         α = ReLU(FC([a1 ; a2 ])),                        (24)
+                     s2 ∼ p(s2 |a1 , a2 ) = Binomial(α ),                                          (17)
+                                                                                                          where FC is full-connected layer, to map concatenated features
+where each mask s = [s(1) , ..., s(n) ] is a n-dimensional binary                                         into k ∗ 2 dimensional class vectors. ReLU is to impose
+vector s(i) . Each element of hard mask s(i) is a 2-dimensional                                           nonlinearity and ensures the class vectors to be nonnegative.
+categorical variable, deciding whether to select the ith feature                                             In our approach, we find that modulating the temperature
+or not. The total number of features is n. The element s(i) can                                           with respect to the training procedure can enable better
+be viewed as resampling from a Bernoulli distribution:                                                    performance in selective sensor fusion. This is because the
+                                                                                                          temperature determines the samples and gradients: when the
+                                s(i) ∼ Bernoulli(α (i) ).                                          (18)
+                                                                                                          temperature is high, the variance of the gradients is small,
+   Similar to soft fusion, the features from two modalities are                                           while the samples are more smooth; at low temperatures,
+element-wise multiplied with their corresponding hard masks                                               the variance of the gradients is high, while the samples are
+as new reweighted vectors. The stochastic hard fusion function                                            more discrete, which means it will fit well into the discrete
+is modelled as                                                                                            distribution of the fusion mask. Thus we start the temperature
+                                                                                                          from a higher value, i.e. 1 in our case, and gradually decrease
+                     ghard (a1 , a2 ) = [a1               s1 ; a2             s2 ].                (19)   it towards 0.5 over each epoch of the training process.
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                 8
+
+
+
+                      V. E XPERIMENTS                                  3) LIDAR-Vision Odometry: KITTI Odometry Dataset
+   We conducted extensive experiments above four well-known         (vision+LIDAR) The KITTI Odometry dataset [11] provides
+public datasets to learn from different pairs of sensor modal-      11 sequences (00-10) with visual images, LIDAR point cloud
+ities: the 7-Scenes dataset [37] for vision-depth based re-         and groundtruth. It has been extensively adopted as VO/SLAM
+localization (Task 1), the KITTI odometry dataset [11] for          benchmark. We use this dataset to fuse the visual and point
+vision-LIDAR odometry estimation (Task 2), the KITTI raw            cloud data to estimate relative pose (odometry) and reconstruct
+dataset [11] and the EuRoC MAV dataset [2] for visual-inertial      trajectory. Sequences 00, 01, 02, 03, 04, 06, 08, 09 are used
+odometry (Task 3).                                                  for training DNN models, while the rest Sequences 05, 07,
+                                                                    and 10 are relatively long and used for evaluation. All images
+                                                                    are resized to 512 × 256.
+A. Experimental Setups                                              Task Baselines: We use three representative works that are
+   Our frameworks were implemented with PyTorch and                 evaluated and widely adopted on the KITTI odometry bench-
+trained on a NVIDIA Titan X GPU. As the main focus                  mark, as our task baselines, i.e. VISO2 M [12], ORB-SLAM
+of this work is a study of the general multimodal fusion            [33], and ELO [52]. VISO2 M is a monocular VO algorithm,
+problem, we want to investigate the performance of the two          in which a fixed camera height, (i.e. a predefined 1.7 meters
+SelectFusion strategies compared to pre-existing models. In         in the KITTI dataset) is given to recover the absolute scale
+each task, we always choose a deep vision-only model and            of generated trajectories. We also adopt ELO [52], a recent
+a deep multimodal model with direct fusion as the common            LIDAR odometry work.
+baselines. Additionally, specific representative works were            4) Visual-Inertial Odometry: KITTI RAW dataset (vi-
+chosen as task baselines, according to each specific task. All of   sual+inertial) The KITTI Raw dataset [11] contains the raw
+our networks including common baselines were trained with           data collection from car-driving scenarios. High-frequency
+a batch size of 16 using the Adam optimizer, with a learning        inertial data (100 Hz) are only available in the raw unsynchro-
+rate lr = 1e−4 , for a fair comparison. All model were trained      nized data package. We manually synchronize inertial data and
+for 100 epochs, and the sequence length is chosen as 5.             images according to their timestamps, in order to exploit the
+   1) Common Baselines: Common baselines share the same             visual and inertial data to learn odometry estimation. We use
+basic framework as our proposed SelectFusion framework. For         Sequences 00, 01, 02, 04, 06, 08, 09 for training and tested the
+a fair comparison, the hyper-parameters of proposed network         network on Sequences 05, 07, and 10, excluding sequence 03
+and common baselines are identical, including batch size,           as the corresponding raw file is unavailable. The images and
+learning rate, and the dimension of hidden states. The vision-      ground-truth provided by GPS are collected at 10 Hz, while
+only model is composed of the same visual encoder, temporal         the IMU data are at 100 Hz.
+modelling and task solver modules as our framework. The             EuRoC MAV dataset (visual+inertial) The EuRoC dataset
+multimodal model with direct fusion uses the same structure         [2] contains tightly synchronized video streams from a Mi-
+as our proposed framework, except for the fusion component,         cro Aerial Vehicle (MAV), carrying a stereo camera and
+which is a simple concatenation of the multimodal features.         an IMU, and is composed by 11 flight trajectories in two
+The single modality model and multimodal model with direct          environments, exhibiting complex motion. We used Sequence
+fusion can be viewed as ablated variants of our proposed ap-        MH 05 difficult for testing, and left the other sequences for
+proach. In addition, we also compare with a recent multimodal       training. We downsample the images and IMUs to 10 Hz and
+fusion work, i.e. Residual Fusion Network (RFN) [25], which         100 Hz respectively.
+is based on the nest connection incorporated into a residual        Task Baselines: We choose four representative VIO pipelines,
+neural network. In the task of depth-vision relocalization and      i.e. MSCKF [18], OKVIS [24], mono-VINS [34] and VIO-
+LIDAR-vision odometry, RFN is employed into a framework             Learner [35] as task baselines to compare with our deep VIOs:
+with the same feature extractors as our select fusion for a fair    MSCKF [18] is an Extended Kalman Filter based solution;
+comparison, but fusion module is replaced with the residual         OKVIS [24] is a keyframe based VIO with sliding window
+network that aggregates and fuses the features from each            nonlinear optimization; mono-VINS [34] uses sliding window
+extractor. RFN is not employed in visual-inertial odometry,         nonlinear optimization and IMU preintegration. VIOLearner
+as inertial data are processed with an LSTM, which is not           [35] is a learning based VIO with online error correction.
+suitable to this CNN based RFN.
+   2) Vision-Depth Relocalization: 7-Scenes Dataset (vi-
+sion+depth): The 7-Scenes dataset [37] contains RGB images          B. Runtime and Parameters Sensitivity
+and depth data captured by a handheld Microsoft Kinect                 This section analyzes the runtime and parameters sensitivity
+camera from seven indoor scenarios. Each scene provides             of our proposed fusion mechanisms.
+several sequences, and each sequence is with 500-1000 frames           We first test direct fusion, soft fusion and hard fusion in
+of colour and depth images. We follow the official data split       the task of learning visual-inertial odometry, to collect their
+to train and test our models above this dataset.                    prediction time on a NVIDIA RTX 3080Ti GPU and an Intel
+Task Baselines: Our SelectFusion model is built as an end-to-       Xeon 2.4GHz CPU. Fig 7 reports the averaged results over the
+end relocalization model, and thus we compare with LSTM-            per-frame testing time on the Sequence 5 of the KITTI dataset.
+Pose [43], VidLoc [6], and MS-Transformer [36] which are            It is clear to see that no matter our soft fusion or hard fusion
+representative within this category of learning techniques.         only increases the computation burden slightly, compared with
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                                                 9
+
+
+
+TABLE I: Vision-depth relocalization (Task 1) on the 7-Scenes dataset, reported in position error (m) and orientation error (◦ )
+    Scene           LSTM-Pose         VidLoc(V+D)       MS-Transformer             RFN                         Direct Fusion      Soft (Ours)      Hard (Ours)
+    Chess          0.24 m, 5.77◦       0.16 m, NA        0.11 m, 4.66◦         0.17 m, 5.67◦                   0.16 m, 5.30◦     0.15 m, 5.46◦    0.14 m, 5.02◦
+     Fire          0.34 m, 11.9◦       0.19 m, NA        0.24 m, 9.60◦         0.27 m, 10.3◦                   0.26 m, 10.2◦     0.28 m, 10.3◦    0.26 m, 9.80◦
+    Heads          0.21 m, 13.7◦       0.13 m, NA        0.14 m, 12.2◦         0.14 m, 12.0◦                   0.16 m, 12.5◦     0.15 m, 12.1◦    0.15 m, 12.4◦
+    Office         0.30 m, 8.08◦       0.24 m, NA        0.17 m, 5.66◦         0.26 m, 7.22◦                   0.24 m, 6.78◦     0.22 m, 6.79◦    0.23 m, 6.39◦
+  Pumpkin          0.33 m, 7.00◦       0.33 m, NA        0.18 m, 4.44◦         0.27 m, 5.81◦                   0.22 m, 5.10◦     0.21 m, 4.97◦    0.21 m, 4.93◦
+ Red Kitchen       0.37 m, 8.83◦       0.28 m, NA        0.17 m, 5.94◦         0.31 m, 6.76◦                   0.25 m, 6.41◦     0.26 m, 6.36◦    0.25 m , 6.76◦
+    Stairs         0.40 m, 13.7◦       0.24 m, NA        0.26 m, 8.45◦         0.34 m, 10.8◦                   0.37 m, 11.8◦     0.35 m, 11.9◦    0.30 m, 11.3◦
+   Average         0.31 m, 9.85◦       0.23 m, NA        0.18 m, 7.28◦         0.25 m, 8.37◦                   0.24 m, 8.30◦     0.23 m, 8.27◦    0.22 m, 8.08◦
+  •   For a fair comparison, the bold character highlights the best results among our proposed approaches and common baselines, excluding task baselines.
+
+
+
+                                                                                                        10-3
+                                                                                                    8
+                                                                                                                                             FeatureDim 32
+                                                                                                                                             FeatureDim 128
+                                                                                                                                             FeatureDim 256
+                                                                                                    6
+
+
+
+
+                                                                                  Validation Loss
+                                                                                                                                             FeatureDim 512
+                                                                                                                                             FeatureDim 1024
+
+                                                                                                    4
+
+
+                                                                                                    2
+
+
+                                                                                                    0
+                                                                                                               20       40             60        80        100
+Fig. 7: The runtime of direct fusion, soft fusion and hard fusion                                                              Epoch
+model on a GPU (Geforce RTX 3080Ti) and a CPU (Intel                          Fig. 8: The validation losses of proposed hard fusion model
+Xeon 2.4G Hz) in the task of learning visual-inertial odometry.               in terms of training epochs, with different feature dimensions
+                                                                              of fusion module.
+
+direct fusion. For hard fusion model, the runtime of each
+prediction is 12.76 ms and 63.15 ms on a GPU and CPU
+respectively. Thus, it can achieve 78 frames per second on a                  train and test our models, and report for each model the median
+GPU and 15 frames per second on a CPU, which would satisfy                    position and orientation error, according to the convention of
+the real-time requirement of most robotic applications.                       prior works [1], [6], [22], [43].
+   One of the main hyper-parameters inside SelectFusion and                      Table I shows the results for the common baseline (Direct
+baseline frameworks is the feature dimension of fusion mod-                   Fusion) and our proposed SelectFusion frameworks, i.e. soft
+ule. It determines the dimension of extracted features in the                 fusion ( Soft (Ours) and hard fusion (Hard (Ours)). For a fair
+feature extractors and the dimension of hidden states in the                  comparison, the only difference in three models is the feature
+recurrent neural networks. To study the influence of this hyper-              fusion part. Clearly, our proposed SelectFusion strategies
+parameter, we test hard fusion model in the task of visual-                   outperform the common baselines, i.e. direct fusion and RFN.
+inertial odometry with five different feature dimensions from                 In particular hard fusion further improves the performance
+32 to 1024. Fig. 8 shows a comparison of the validation                       of the direct fusion with a gain of 8.33% in the position
+losses in terms of training epochs. Clearly, when increasing                  and 2.65% in the orientation. Although RFN performs best
+the feature dimension from 32 to 128, the validation loss is                  in the Heads scene and achieves most accurate orientation
+reduced dramatically. Further, the validation loss decreases                  prediction in the Stairs scene, other fusion mechanisms still
+slightly, when augmenting the feature dimension to 256, and                   outperform it in the other scenes and averaged results. This
+512. There is no clear change on validation loss if the feature               shows the effectiveness of SelectFusion in learning multimodal
+dim is selected as 1024. Considering both model performance                   representation for global relocalization.
+and memory storage, we thus use 512 as the feature dimension                     In addition to the common baselines, we also choose three
+of fusion module in the following experiments.                                representative visual localization approaches as task baselines,
+                                                                              i.e. LSTM-Pose [43], VidLoc [6] and MS-Transformer [36].
+                                                                              VidLoc can be viewed as a simple direct fusion, but it
+C. Task 1: Global Relocalization using Vision and Depth                       uses full-size images, and different feature encoders. Our
+   We first employ selective sensor fusion to combine visual                  proposed hard fusion model outperforms LSTM-Pose [43] and
+and depth information for a global localization task in indoor                VidLoc [6], showing that our models can achieve competitive
+scenarios. The features are extracted from RGB and depth                      performance over previous works using only the uniform
+images using the visual and depth feature encoders discussed                  framework and proposed fusion strategies. Our method still
+in Section III. Our models, including the common baseline                     can not compete with the state-of-the-art relocalization model,
+(direct fusion), are trained and evaluated on the 7-Scenes                    i.e. MS-Transformer with the transformer based architecture.
+dataset. For each scene, we follow the official data split to                 It demonstrates that the performance of our fusion model can
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                                       10
+
+
+
+                    TABLE II: The results of LIDAR-vision odometry (Task 2) on the KITTI Odometry dataset
+ Seq.      VISO2 M               ELO               Vision Only    LIDAR Only              RFN            Direct Fusion       Soft (Ours)        Hard (Ours)
+  05      19.2%, 17.6◦       0.75%, 0.51◦          6.14%, 2.84◦   9.55%, 3.60◦        5.55%, 2.22◦       4.73%, 1.82◦       4.65%, 1.83◦       4.25%, 1.67◦
+  07      23.6%, 29.1◦       0.60%, 0.48◦          6.41%, 2.76◦   8.63%, 3.75◦        4.19%, 1.61◦       4.31%, 2.34◦       4.36%, 2.19◦       4.46%, 2.17◦
+  10      41.6%, 33.0◦       2.57%, 0.84◦          6.93%, 2.97◦   15.6%, 4.77◦        10.3%, 2.42◦       5.92%, 1.73◦       8.35%, 2.01◦       5.81%, 1.55◦
+ Ave.     28.1%, 26.7◦       1.31%, 0.61◦          6.49%, 2.85◦   11.3%, 4.04◦        6.69%, 2.08◦       4.99%, 1.96◦       5.78%, 2.01◦       4.84%, 1.80◦
+  •   trel (%) and rrel (◦ ) are the average translational and rotational RMSE drift (%) on lengths of 100m-800m.
+  •   Vision-Only, LIDAR Only, RFN, Direct Fusion, Soft, and Hard models are trained on Sequence 00, 01, 02, 03, 04, 06, 08 and 09
+  •   For a fair comparison, the bold character highlights the best results among our proposed approaches and common baselines, excluding task baselines.
+
+
+                           Normal Data                                                            Corrupted Data
+
+
+
+
+            Hard
+
+                    Visual Mask         Inertial Mask             Visual Mask         Inertial Mask         Visual Mask      Inertial Mask
+            Soft
+
+                         Driving Straight                                       Missing                             Part Occlusion
+
+
+
+
+            Hard
+
+                    Visual Mask        Inertial Mask              Visual Mask         Inertial Mask           Visual Mask      Inertial Mask
+
+            Soft
+
+                                  Turning                                  Motion Blur                        Temporal misalignment
+
+Fig. 9: Visualization of the learned hard and soft fusion masks under different conditions for Task 3 Deep VIO on self-driving
+scenarios (left: normal data; middle and right: corrupted data). The number (hard) or weights (soft) of selected features in the
+visual and inertial sides can reflect the self-motion dynamics (increasing importance of inertial features during turning), and
+data corruption conditions.
+
+
+be improved with the advances in feature encoders.                                of improving the performance over the naive fusion model
+                                                                                  (i.e. the direct fusion) about 3.0% in translation and 8.2% in
+D. Task 2: Deep LIDAR-Vision Odometry                                             orientation. RFN is able to predict the translation of Sequence
+                                                                                  07 accurately, but its overall performance is not as good as
+   We now focus on the problem of learning LIDAR-vision                           other fusion mechanisms in this task. Note that these models
+odometry in a car-driving scenario. The models are trained                        are built on the same modules, except the feature fusion part
+on the KITTI Odometry dataset and tested on three new                             for a fair comparison.
+sequences, i.e. Sequence 05, 07 and 10. Then the relative
+poses produced by the neural networks are integrated into                            Meanwhile, three classical methods, i.e. VISO M (Monoc-
+global trajectories, which are further evaluated according to                     ular Visual Odometry) [12], and ELO [52] are chosen as task
+the official KITTI VO/SLAM evaluation metrics [11]. This                          baselines to compare with our data-driven approaches. As we
+metric is calculated by averaging the Root Mean Square                            can see, the learning based methods greatly outperform the
+Errors (RMSEs) of the translation and rotation for all the sub-                   two monocular visual odometry algorithms, but still have a
+sequences of lengths (100,..., 800) meters.                                       large performance gap with respect to the traditional LIDAR
+   Table II shows the results of our deep LIDAR-vision                            odometry, i.e. ELO [52]. The model based methods are tailored
+odometry on the KITTI Odometry dataset. Vision Only and                           to the specific visual odometry or LIDAR odometry problem:
+LIDAR Only models represent the model using only vision                           ELO is built on scene geometry information and quite accurate
+or LIDAR data to estimate ego-motion. Compared with them,                         with good-quality point cloud data; the monocular visual
+fusing vision and LIDAR features (Direct Fusion) contributes                      odometry (VISO M) relies on hand-crafted features and it
+to a large improvement no matter in translation or rotation.                      is quite challenging to perform using high-dimensional raw
+Soft (Ours) and Hard (Ours) are our frameworks with soft                          images directly. In comparison, the data-driven models can
+fusion and hard fusion. Our proposed hard fusion is capable                       automatically extract suitable features, which means that they
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                                       11
+
+
+
+          TABLE III: The results of visual-inertial odometry (Task 3) on the KITTI Raw dataset (car-driving scenario)
+          Seq.      MSCKF               VINS            VIOLearner       Vision Only        VIO (Direct)       VIO (Soft)          VIO (Hard)
+           05     19.0%, 82.5◦      11.6%, 1.26◦       3.00%, 1.40◦      6.14%, 2.84◦       4.18%, 1.57◦      4.44%, 1.69◦        4.11%, 1.49◦
+           07     89.9%, 126◦       10.0%, 1.72◦       3.60%, 2.06◦      6.41%, 2.76◦       3.39%, 1.79◦      2.95%, 1.32◦        3.44%, 1.86◦
+           10     42.0%, 134◦       16.5%, 2.34◦       2.04%, 1.37◦      6.93%, 2.97◦       2.80%, 1.69◦      2.85%, 1.22◦        1.51%, 0.91◦
+          Ave.    50.3%, 114◦       12.7%, 1.77◦       2.88%, 1.61◦      6.49%, 2.85◦       3.45%, 1.69◦      3.41%, 1.41◦        3.02%, 1.42◦
+  •   trel (%) and rrel (◦ ) are the average translational (%) and rotational (◦ /100m) RMSE drift on lengths of 100m-800m.
+  •   Vision-Only, VIO Direct, VIO Soft, and VIO Hard models are trained on Sequence 00, 01, 02, 04, 06, 08 and 09
+  •   For a fair comparison, the bold character highlights the best results among our proposed approaches and common baselines, excluding task baselines.
+
+
+
+are not restricted to a specific sensor modality or task, hence               TABLE IV: The results (m) of deep visual-inertial odometry
+with the potential to explore an universal framework for deep                 (Task 3) on the EuRoC dataset (UAV scenario).
+state estimation.                                                                                     Original     Vision Degrad.       All Degrad.
+                                                                                       MSCKF           0.48             30.37               fail
+E. Task 3: Deep VIO on UAV and self-driving scenarios                                  OKVIS           0.47              1.42               fail
+                                                                                     mono-VINS         0.35              fail               fail
+   Finally, we come to evaluate our proposed model on the                            Vision Only       2.42              2.44               1.99
+KITTI raw dataset (self-driving scenario) and EuRoC MAV                              VIO Direct        0.99              1.14               1.15
+dataset (UAV scenario) on learning visual-inertial odometry                           VIO Soft         1.06              1.18               1.21
+(VIO). These two datasets are challenging, as some real-world                         VIO Hard         0.84              1.04               1.12
+                                                                                 •   The results (m) are reported the root mean squared error (RMSE) of
+sensor degradations are contained in the original data: in the                       the absolute translation error (ATE).
+KITTI dataset, some IMU data are missing for a number                            •   Vision-Only, VIO Direct, VIO Soft, and VIO Hard models are trained
+of timesteps; IMU and camera streams are not tightly time-                           on the sequences except MH 05 difficult of EuRoC MAV dataset [2]
+                                                                                     and tested on Sequence MH 05 difficult.
+synchronized, which causes temporal sensor degradation; there                    •   For a fair comparison, the bold character highlights the best results
+are moving vehicles which act to partially occlude the camera;                       among our approaches and common baselines, excluding task baselines.
+also in the Euroc dataset, there is significant motion blur and
+camera occlusion. Except the real sensor degradations, we also                TABLE V: The results of deep visual-inertial odometry (Task
+generate synthetic data degradations above the public datasets                3) on the KITII dataset (autonomous driving scenario)
+to study the robustness of learning models.                                                          Original        Vision Degrad.        All Degrad.
+   1) Synthetic Data Degradation: In order to provide an                        Vision Only       6.49%, 2.85◦        11.8%, 3.53◦        8.06%, 3.18◦
+extensive study of the effects of sensor data degradation and                   VIO Direct        3.45%, 1.69◦        5.06%, 1.29◦        3.62%, 1.28◦
+to evaluate the performances of the proposed approach, we                        VIO Soft         3.41%, 1.41◦       4.39%, 1.84◦         3.49%, 1.40◦
+generate a degraded dataset, as shown in Figure 9, by adding                     VIO Hard         3.02%, 1.42◦        4.76%, 1.12◦        3.27%, 1.29◦
+various types of noise and occlusion to the original data, as                    •   trel (%) and rrel (◦ ) are the average translational (%) and rotational
+                                                                                     (◦ /100m) RMSE drift on lengths of 100m-800m.
+described in the following.                                                      •   Vision-Only, Direct, Soft, and Hard models are trained on Sequence
+   1) Vision Degradation.                                                            00, 01, 02, 04, 06, 08 and 09 of KITTI raw dataset [11] and tested on
+   Occlusions: we overlay a mask of dimensions 128×128                               Sequence 05, 07 and 10.
+                                                                                 •   For a fair comparison, the bold character highlights the best results
+pixels on top of the sample images, at random locations for                          among our approaches and common baselines, excluding task baselines.
+each sample. Occlusions can happen due to dust or dirt on the
+sensor or stationary objects close to the sensor.
+   Motion Blur: we introduce motion blur to represent the cam-                can occur when the IMU measuring is unstable or packets are
+era blur caused by fast ego-motion or fast object movements.                  dropped.
+This motion blur is generated by estimating the relative motion                  3) Cross-Sensor Degradation.
+of the scene, and producing corresponding blur above original                    Spatial misalignment: we randomly alter the relative rotation
+images. Motion blur can happen when the camera or the light                   between the camera and the IMU, compared to the initial
+condition changes substantially.                                              extrinsic calibration. This can occur due to axis misalignment
+   Missing data: we randomly remove 10% of the input                          and the incorrect sensor calibration. We uniformly model up
+images. This can occur when packets are dropped from the bus                  to 10 degrees of misalignment .
+due to excess load or temporary sensor disconnection. It can                     Temporal misalignment: we apply a time shift between
+also occur if we pass through an area of very poor illumination               windows of input images and windows of inertial measure-
+e.g. a tunnel or underpass.                                                   ments. This can happen due to relative drifts in clocks between
+   2) IMU Degradation.                                                        independent sensor subsystems.
+   Noise+bias: on top of the already noisy sensor data we add                    2) Experiment on the EuRoC Dataset: In the experiment
+additive white noise to the accelerometer data and a fixed                    of EuRoC dataset, we report the root mean squared error
+bias on the gyroscope data. This can occur due to increased                   (RMSE) of the absolute translation error (ATE) of our models
+sensor temperature and mechanical shocks, causing inevitable                  and baselines. This evaluation metric is commonly adopted by
+thermo-mechanical white noise and random walking noise.                       previous classical VIO works [18], [24], [34], so that our pro-
+   Missing data: we randomly remove windows of inertial                       posed frameworks can be compared with them directly. Table
+samples between two consecutive random visual frames. This                    IV reports the performance of learning models (i.e. Vision-
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                                                               12
+
+
+
+TABLE VI: Effectiveness of different sensor fusion strategies in presence of different kinds of sensor data corruption for deep
+VIO
+                                       Vision Degradation                          IMU Degradation                                                      Sensor Degradation
+       Model              Occlusion           Blur           Missing         Noise and bias    Missing                                                Spatial       Temporal
+    Vision Only         7.23%, 2.81◦      7.76%, 2.59◦    27.6%, 9.20◦       6.49%, 2.85◦   6.49%, 2.85◦                                           6.49%, 2.85◦   6.49%, 2.85◦
+    VIO Direct          4.24%, 1.77◦      4.28%, 1.85◦    5.61%, 1.32◦       3.74%, 1.30◦   3.59%, 1.74◦                                           4.12%, 2.00◦   3.27%, 1.55◦
+  VIO Soft (Ours)       3.85%, 1.59◦      3.82%, 1.48◦
+                                                          6.42%, 2.02◦       3.72%, 1.20 ◦
+                                                                                            3.50%, 1.59◦                                           3.45%, 1.46◦
+                                                                                                                                                                  3.43%, 1.72◦
+  VIO Hard (Ours)       3.77%, 1.74◦      3.75%, 1.33◦ 5.45%, 1.26◦          3.16%, 1.64◦   3.18%, 1.47◦                                           3.22%, 1.57◦ 3.20%, 1.31◦
+  •   trel (%) is the average translational RMSE drift (%) on lengths of 100m-800m.
+  •   rrel (◦ ) is the average rotational RMSE drift (◦ /100m) on lengths of 100m-800m.
+  •   The Vision-Only, VIO Direct, VIO Soft, and VIO Hard models are trained on Sequence 00, 01, 02, 04, 06, 08 and 09 of KITTI raw dataset [11] with
+      same hyperparameters for a fair comparison, and tested on Sequence 05, 07 and 10.
+
+
+
+Only (DeepVO), VIO Direct (VINet)), and classical algorithms                                                                                        Image Occlusion
+(i.e. MSCKF [18], OKVIS [24] and mono-VINS [34]) on                                                                                                 Image Blur
+                                                                                                                         0.8                        Image Missing
+
+
+
+
+                                                                                      Selected Inertial Features Ratio
+the trajectory MH 05 Difficult in presence of normal data,                                                                                          IMU Noises
+all combined visual degradation (10% occlusion, 10% motion                                                                                          IMU Missing
+                                                                                                                                                    Spatial Misalignment
+                                                                                                                         0.7
+blur, and 10% missing data) and all combined visual+inertial                                                                                        Temporal Misalignment
+degradation (5% for each). Note that learning models share
+                                                                                                                         0.6
+the same framework and hyper-parameters, while the only
+difference is the fusion strategy. Details of data degradations
+                                                                                                                         0.5
+can be found at the Section V-E1.
+   We can see that hard fusion consistently outperforms other                                                            0.4
+learning models in all three scenarios, demonstrating the
+effectiveness of our proposed fusion strategy. In the normal set,
+hard fusion improves the direct fusion (our common baseline)                                                                   0.3   0.4     0.5     0.6    0.7      0.8
+                                                                                                                                 Selected Visual Features Ratio
+by 15.15% in ATE. Another notable point is that OKVIS only
+shows a large performance decrease in the vision degradations,              Fig. 10: A comparison of visual and inertial features selection
+and fails on the all degradations, while mono-VINS fails on                 rate in seven data degradation scenarios for Task 3.
+both degradation scenarios. In contrast, learning models all can
+work on degradation scenarios. This indicates that learning
+models are capable of overcoming sensor degradations to                     rotation. Due to the real issue of bad time synchronization
+perform more robustly. Learning models still can not compete                between images and IMUs, OKVIS and mono-VINS failed on
+with the classical algorithms in normal set. This is due to two             the KITTI raw dataset. We then compare with a MSCKF im-
+reasons: 1) in the EuRoC dataset, the groundtruth values of                 plementation based on [18]2 . This approach, differently from
+motion tracking (from a Vicon system) and sensor data (from                 OKVIS or VINS-Mono, is based on a trifocal tensor matching
+a UAV) are collected from two time systems, and hence the                   between triplets of successive frames, in order to get an ego-
+training of learning models is limited because of the probable              motion estimate, which is then fused with inertial information
+errors on ground-truth labels; 2) this deep VIO framework                   via a multi-state constraint Kalman filter to refine the estimates
+is still a basic framework, while extensions and constraints                of the camera poses for each triplet. This sliding approach
+relevant to specific properties of visual and inertial sensors              arguably makes it more robust to IMU de-synchronisation. It
+can be added onto it to further enhance the performance, e.g.               is clear to see that the learning based VIO models, including
+Bundle adjustment.                                                          VIO (direct), VIO (soft) and VIO (hard) outperform MSCKF
+   3) Experiment on the KITTI Dataset: On the KITTI dataset,                and VINS by a large margin. This is because MSCKF and
+we use the official KITTI VO/SLAM evaluation metrics. This                  VINS are limited by the bad time synchronization of two
+metric is to calculate the averaged RMSE of the translation                 sensors, whilst the learning models are generally more robust
+and rotation for all the sub-sequences of lengths (100, ..., 800)           to overcome such data degradations caused by real-world
+meters, which can reflect both the global and local drifts of               issues (data collection). Note that the original VIOlearner is
+odometry estimation.                                                        trained on Sequence 00-08, and tested on Sequence 09 and
+                                                                            10 of the KITTI dataset, and thus it is not fairly to compare
+   Table III reports the performance of our proposed hard
+                                                                            with our method directly. But our VIO (hard) still outperforms
+fusion and soft fusion on the trajectories 05, 07 and 10 of
+                                                                            VIOLearner on Sequence 07 and 10.
+normal dataset, together with two classical VIO algorithms
+                                                                               Table V and VI show the performance of the proposed
+(i.e. MSCKF and VINS) and three learning models, i.e. vision
+                                                                            data fusion strategies, compared with the common baselines
+only (DeepVO), VIO direct (VINet) and VIOlearner. Our
+                                                                            on the KITTI raw dataset. In particular, we compare with a
+proposed selective sensor fusion (hard) further improves the
+                                                                            DeepVO [45] (Vision-Only) implementation, and finally with
+averaged performance of the direct fusion by 12.46% in
+translation and 15.98% in orientation, while soft fusion shows                 2 The code can be found at https://uk.mathworks.com/matlabcentral/
+an improvement of 1.16% and 16.57% in translation and                       fileexchange/43218-visual-inertial-odometry
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                                                                                                                              13
+
+
+
+
+                                                                                   Selected Visual Features Ratio
+  Selected Inertial Features Ratio   0.55                                                                            0.9                                               Non-blocked visual features are more than 60%, underlining
+                                      0.5                                                                            0.8                                               the importance of this modality. We see no obvious change
+                                     0.45
+                                                                                                                     0.7
+                                                                                                                                                                       when facing small visual degradation, such as image blur,
+                                      0.4                                                                                                                              because the FlowNet extractor can deal with such disturbances.
+                                                                                                                     0.6
+                                     0.35                                                                                                                              However, when the visual degradation becomes stronger the
+                                      0.3
+                                                                                                                     0.5                                               role of inertial features becomes significant. Notably, the two
+                                     0.25                                                                            0.4                                               modalities contribute equally in presence of occlusion. As it
+                                            0     1       2         3          4                                           0        1        2         3          4
+                                                 Rotational Velocity     10
+                                                                              -3                                                    Rotational Velocity        10-3
+                                                                                                                                                                       would be expected, inertial features dominate (by more than
+                                                                                                                                                                       90%) with missing images.
+                                            (a) Inertial-Rotation                                                              (b) Visual-Rotation                        In Figure 11 we analyze the correlation between amount
+  Selected Inertial Features Ratio
+
+
+
+
+                                                                                    Selected Visual Features Ratio
+                                     0.55                                                                            0.9
+                                                                                                                                                                       of linear and angular velocity and the selected features. These
+                                      0.5                                                                            0.8
+                                                                                                                                                                       results also show how the belief on inertial features is stronger
+                                     0.45
+                                                                                                                     0.7                                               in presence of large rotations, e.g. turning, while visual fea-
+                                      0.4
+                                                                                                                     0.6
+                                                                                                                                                                       tures are more reliable with increasing linear translations. It
+                                     0.35                                                                                                                              is interesting to see that at low translational velocity (0.5m /
+                                                                                                                     0.5
+                                      0.3                                                                                                                              0.1s) only 50% to 60% visual features are activated, while at
+                                     0.25
+                                            0         1         2              3
+                                                                                                                     0.4
+                                                                                                                           0      0.5    1       1.5       2     2.5
+                                                                                                                                                                       high speed (1.5m / 0.1s) 60 % to 75 % visual features are
+                                                Translational Velocity                                                            Translational Velocity               used.
+                                       (c) Inertial-Translation                                                        (d) Visual-Translation
+                                                                                                                                                                                VI. C ONCLUSION AND F UTURE R ESEARCH
+Fig. 11: Task 3: Correlations between the number of iner-
+                                                                                                                                                                          We present a generic multimodal sensor fusion framework
+tial/visual features and amount of rotation/translation show that
+                                                                                                                                                                       for deep states estimation, in support of odometry estimation
+the inertial features contribute more with rotation rates, e.g.
+                                                                                                                                                                       and global relocalization tasks. Motivated by the need for
+turning, while more visual features are selected with increasing
+                                                                                                                                                                       robust interpretable sensor fusion in real-world applications,
+linear velocity.
+                                                                                                                                                                       we propose two variants of selective fusion modules, i.e. a
+                                                                                                                                                                       deterministric soft fusion and a Gumbel-softmax based hard
+an implementation of VINet [7] (VIO Direct), which uses                                                                                                                fusion, that can be integrated in different neural network
+a naı̈ve fusion strategy by concatenating visual and inertial                                                                                                          frameworks. It can learn to perform sensor fusion on feature
+features. In the vision degraded set the input images are                                                                                                              space from pairs of different modalities, e.g. vision-depth,
+randomly degraded by adding occlusion, motion blurring and                                                                                                             vision-LIDAR and vision-inertial data, conditioned on the
+removing images, with 10% probability for each degradation.                                                                                                            input data itself. Extensive experiments illustrate that our
+In the full degradation set, images and IMU sequences from                                                                                                             proposed models outperform learning based single modality
+the dataset are corrupted by all seven types of degradation                                                                                                            and multimodal model with direct fusion baselines, and also
+with a probability of 5% each. Table V reports the results of                                                                                                          show competitive performance over other classical approaches,
+deep VIO models in the presence of combined visual degra-                                                                                                              though the performance is still inferior to the domain-specific
+dations, and all degradations. As we can see, our proposed                                                                                                             state-of-the-art in some cases. It also demonstrates that learn-
+selective sensor fusion, especially hard fusion, achieves better                                                                                                       ing models are generally more robust than conventional hand-
+performance than the learning models without our proposed                                                                                                              designed algorithms, and our proposed SelectFusion can fur-
+fusion module in these sensor degradation scenarios. In each                                                                                                           ther improve the performance of basic learning models, and
+data degradation, as illustrated in Table VI, our proposed                                                                                                             achieve more accurate results than other baselines in these
+selective sensor fusion, especially hard fusion consistently                                                                                                           degraded sets. By interpreting the learned fusion masks, we
+outperforms other baselines. This demonstrates to what extent                                                                                                          investigate the influence of different modalities with different
+our proposed SelectFusion can tolerant the perturbations of                                                                                                            types of motion and different levels of sensor degradation.
+each data degradation, showing that SelectFusion is more
+robust to the issues caused by data degradations compared                                                                                                                                     ACKNOWLEDGMENTS
+with other baselines.                                                                                                                                                     The authors would like to thank Yishu Miao from MoIntel-
+                                                                                                                                                                       ligence, Wei Wu from Tencent and Wei Wang from University
+F. Interpretation of Selective Fusion                                                                                                                                  of Oxford for helpful discussions. This work was done during
+                                                                                                                                                                       Changhao Chen’s Ph.D. and postdoctoral study at University
+   Incorporating the hard mask into our framework enables us
+                                                                                                                                                                       of Oxford.
+to quantitatively and qualitatively interpret the fusion process.
+Firstly, we analyse the contribution of each individual modality                                                                                                                                    R EFERENCES
+in different scenarios for deep visual-inertial odometry (Task
+                                                                                                                                                                        [1] S. Brahmbhatt, J. Gu, K. Kim, J. Hays, and J. Kautz. Geometry-Aware
+3). Since hard fusion blocks some features according to                                                                                                                     Learning of Maps for Camera Localization. In Proceedings of the IEEE
+their reliability, in order to interpret the ”feature selection”                                                                                                            Conference on Computer Vision and Pattern Recognition, pages 2616–
+mechanism we simply compare the ratio of the non-blocked                                                                                                                    2625, 2018.
+                                                                                                                                                                        [2] M. Burri, J. Nikolic, P. Gohl, T. Schneider, J. Rehder, S. Omari, M. W.
+features for each modality. Figure 10 shows that visual features                                                                                                            Achtelik, and R. Siegwart. The euroc micro aerial vehicle datasets. The
+dominate compared with inertial features in most scenarios.                                                                                                                 International Journal of Robotics Research, 35(10):1157–1163, 2016.
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                                           14
+
+
+
+ [3] C. Chen, C. X. Lu, A. Markham, and N. Trigoni. Ionet: Learning to                  network for infrared and visible images. Information Fusion, 73:72–86,
+     cure the curse of drift in inertial odometry. In Proceedings of the AAAI           2021.
+     Conference on Artificial Intelligence, pages 6468–6476, 2018.                 [26] Q. Li, S. Chen, C. Wang, X. Li, C. Wen, M. Cheng, and J. Li. Lo-net:
+ [4] C. Chen, S. Rosa, Y. Miao, C. X. Lu, W. Wu, A. Markham, and                        Deep real-time lidar odometry. In Proceedings of the IEEE Conference
+     N. Trigoni. Selective sensor fusion for neural visual-inertial odometry.           on Computer Vision and Pattern Recognition, pages 8473–8482, 2019.
+     In Proceedings of the IEEE Conference on Computer Vision and Pattern          [27] G.-H. Liu, A. Siravuru, S. Prabhakar, M. Veloso, and G. Kantor. Learn-
+     Recognition, pages 10542–10551, 2019.                                              ing end-to-end multimodal sensor policies for autonomous navigation.
+ [5] X. Chen, H. Ma, J. Wan, B. Li, and T. Xia. Multi-view 3d object                    In Proceedings of the Conference on Robot Learning, pages 249–261,
+     detection network for autonomous driving. In Proceedings of the IEEE               2017.
+     Conference on Computer Vision and Pattern Recognition, pages 1907–            [28] Y. Liu, X. Zhang, F. Huang, L. Cheng, and Z. Li. Adversarial
+     1915, 2017.                                                                        learning with multi-modal attention for visual question answering. IEEE
+ [6] R. Clark, S. Wang, A. Markham, N. Trigoni, and H. Wen. VidLoc: A                   Transactions on Neural Networks and Learning Systems, 32(9):3894–
+     Deep Spatio-Temporal Model for 6-DoF Video-Clip Relocalization. In                 3908, 2021.
+     Proceedings of the IEEE Conference on Computer Vision and Pattern             [29] W. Lu, Y. Zhou, G. Wan, S. Hou, and S. Song. L3-net: Towards learning
+     Recognition, pages 2652–2660, 2017.                                                based lidar localization for autonomous driving. In Proceedings of the
+ [7] R. Clark, S. Wang, H. Wen, A. Markham, and N. Trigoni. Vinet:                      IEEE Conference on Computer Vision and Pattern Recognition, pages
+     Visual-inertial odometry as a sequence-to-sequence learning problem.               6389–6398, 2019.
+     In Proceedings of the AAAI Conference on Artificial Intelligence, pages       [30] C. J. Maddison, A. Mnih, and Y. W. Teh. The concrete distribution: A
+     3995–4001, 2017.                                                                   continuous relaxation of discrete random variables. In Proceedings of
+ [8] C. Ding and D. Tao. Robust face recognition via multimodal deep face               the International Conference on Learning Representations, 2017.
+     representation. IEEE Transactions on Multimedia, 17(11):2049–2058,            [31] C. J. Maddison, D. Tarlow, and T. Minka. A* Sampling. In Advances
+     2015.                                                                              in Neural Information Processing Systems, pages 1–9, 2014.
+ [9] P. Fischer, E. Ilg, H. Philip, C. Hazırbas, P. V. D. Smagt, D. Cremers, and   [32] A. Mnih and K. Gregor. Neural variational inference and learning in
+     T. Brox. FlowNet: Learning Optical Flow with Convolutional Networks.               belief networks. In Proceedings of the International Conference on
+     In Proceedings of IEEE International Conference on Computer Vision,                Machine Learning, volume 32, pages 1791–1799.
+     pages 2758–2766, 2015.                                                        [33] R. Mur-Artal, J. M. M. Montiel, and J. D. Tardos. Orb-slam: a versatile
+[10] A. Galassi, M. Lippi, and P. Torroni. Attention in natural language                and accurate monocular slam system. IEEE Transactions on Robotics,
+     processing. IEEE Transactions on Neural Networks and Learning                      31(5):1147–1163, 2015.
+     Systems, 32(10):4291–4308, 2021.                                              [34] T. Qin, P. Li, and S. Shen. Vins-mono: A robust and versatile monoc-
+[11] A. Geiger, P. Lenz, C. Stiller, and R. Urtasun. Vision meets robotics:             ular visual-inertial state estimator. IEEE Transactions on Robotics,
+     The KITTI dataset. The International Journal of Robotics Research,                 34(4):1004–1020, 2018.
+     32(11):1231–1237, 2013.                                                       [35] E. J. Shamwell, K. Lindgren, S. Leung, and W. D. Nothwang. Unsu-
+[12] A. Geiger, J. Ziegler, and C. Stiller. Stereoscan: Dense 3d reconstruction         pervised deep visual-inertial odometry with online error correction for
+     in real-time. In Proceedings of the IEEE Intelligent Vehicles Symposium,           rgb-d imagery. IEEE Transactions on Pattern Analysis and Machine
+     pages 963–968, 2011.                                                               Intelligence, 42(10):2478–2493, 2020.
+[13] J. Graeter, A. Wilczynski, and M. Lauer. Limo: Lidar-monocular visual         [36] Y. Shavit, R. Ferens, and Y. Keller. Learning multi-scene absolute
+     odometry. In Proceedings of the IEEE/RSJ International Conference on               pose regression with transformers. In Proceedings of the IEEE/CVF
+     Intelligent Robots and Systems, pages 7872–7879, 2018.                             International Conference on Computer Vision, pages 2733–2742, 2021.
+[14] Y. Gu, K. Vyas, M. Shen, J. Yang, and G.-Z. Yang. Deep graph-                 [37] J. Shotton, B. Glocker, C. Zach, S. Izadi, A. Criminisi, and A. Fitzgib-
+     based multimodal feature embedding for endomicroscopy image re-                    bon. Scene coordinate regression forests for camera relocalization in
+     trieval. IEEE Transactions on Neural Networks and Learning Systems,                RGB-D images. In Proceedings of the IEEE Conference on Computer
+     32(2):481–492, 2021.                                                               Vision and Pattern Recognition, pages 2930–2937, 2013.
+[15] L. Han, Y. Lin, G. Du, and S. Lian. Deepvio: Self-supervised deep             [38] X. Shu, G.-J. Qi, J. Tang, and J. Wang. Weakly-shared deep transfer
+     learning of monocular visual inertial odometry using 3d geometric                  networks for heterogeneous-domain knowledge propagation. In Pro-
+     constraints. In Proceedings of the IEEE/RSJ International Conference               ceedings of the ACM International Conference on Multimedia, pages
+     on Intelligent Robots and Systems, pages 6906–6913, 2019.                          35–44, 2015.
+[16] K. He, X. Zhang, S. Ren, and J. Sun. Deep residual learning for image         [39] J. Song, Y. Guo, L. Gao, X. Li, A. Hanjalic, and H. T. Shen. From
+     recognition. In Proceedings of the IEEE conference on Computer Vision              deterministic to generative: Multimodal stochastic rnns for video cap-
+     and Pattern Recognition, pages 770–778, 2016.                                      tioning. IEEE Transactions on Neural Networks and Learning Systems,
+[17] C. Hori, T. Hori, T. Y. Lee, Z. Zhang, B. Harsham, J. R. Hershey,                  30(10):3047–3058, 2018.
+     T. K. Marks, and K. Sumi. Attention-Based Multimodal Fusion for               [40] J. Tang, X. Shu, Z. Li, G. Qi, and J. Wang. Generalized deep
+     Video Description. Proceedings of the IEEE International Conference                transfer networks for knowledge propagation in heterogeneous domains.
+     on Computer Vision, pages 4203–4212, 2017.                                         ACM Transactions on Multimedia Computing, Communications, and
+[18] J. S. Hu and M. Y. Chen. A Sliding-Window Visual-IMU Odometer                      Applications, 12(4s):68:1–68:22, 2016.
+     Based on Tri-focal Tensor Geometry. In Proceedings of the International       [41] S. Thrun, W. Burgard, and D. Fox. Probabilistic robotics. MIT press,
+     Conference on Robotics and Automation, pages 3963–3968, 2014.                      2005.
+[19] E. Jang, S. Gu, and B. Poole. Categorical reparameterization with             [42] A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez,
+     gumbel-softmax. In Proceedings of the International Conference on                  L. Kaiser, and I. Polosukhin. Attention Is All You Need. In Advances
+     Learning Representations, 2017.                                                    in Neural Information Processing Systems, pages 5998–6008, 2017.
+[20] H. J. Kashyap, C. C. Fowlkes, and J. L. Krichmar. Sparse representations      [43] F. Walch, C. Hazirbas, L. Leal-Taixe, T. Sattler, S. Hilsenbeck, and
+     for object-and ego-motion estimations in dynamic scenes. IEEE Trans-               D. Cremers. Image-based localization using lstms for structured feature
+     actions on Neural Networks and Learning Systems, 32(6):2521–2534,                  correlation. In Proceedings of the IEEE International Conference on
+     2021.                                                                              Computer Vision, pages 627–637, 2017.
+[21] A. Kendall and R. Cipolla. Geometric loss functions for camera pose           [44] M. Wang, X. Wang, L. T. Yang, X. Deng, and L. Yi. Multi-sensor fusion
+     regression with deep learning. In Proceedings of the IEEE Conference               based intelligent sensor relocation for health and safety monitoring in
+     on Computer Vision and Pattern Recognition, pages 5974–5983, 2017.                 bsns. Information Fusion, 54:61–71, 2020.
+[22] A. Kendall, M. Grimes, and R. Cipolla. Posenet: A convolutional               [45] S. Wang, R. Clark, H. Wen, and N. Trigoni. Deepvo: Towards end-to-end
+     network for real-time 6-dof camera relocalization. In Proceedings of               visual odometry with deep recurrent convolutional neural networks. In
+     the IEEE International Conference on Computer Vision, pages 2938–                  Proceedings of International Conference on Robotics and Automation,
+     2946, 2015.                                                                        pages 2043–2050, 2017.
+[23] M. A. Lee, Y. Zhu, K. Srinivasan, P. Shah, S. Savarese, L. Fei-Fei,           [46] Y. Wang, W. Huang, F. Sun, T. Xu, Y. Rong, and J. Huang. Deep mul-
+     A. Garg, and J. Bohg. Making sense of vision and touch: Self-supervised            timodal fusion by channel exchanging. Advances in Neural Information
+     learning of multimodal representations for contact-rich tasks. In Pro-             Processing Systems, 2020.
+     ceedings of the International Conference on Robotics and Automation,          [47] R. J. Williams. Simple statistical gradient-following algorithms for
+     pages 8943–8950, 2019.                                                             connectionist reinforcement learning. Machine learning, 8(3-4):229–
+[24] S. Leutenegger, S. Lynen, M. Bosse, R. Siegwart, and P. Furgale.                   256, 1992.
+     Keyframe-based visual–inertial odometry using nonlinear optimization.         [48] K. Xu, J. Ba, R. Kiros, K. Cho, A. Courville, R. Salakhutdinov,
+     The International Journal of Robotics Research, 34(3):314–334, 2015.               R. Zemel, and Y. Bengio. Show, Attend and Tell: Neural Image Caption
+[25] H. Li, X.-J. Wu, and J. Kittler. Rfn-nest: An end-to-end residual fusion           Generation with Visual Attention. In Proceedings of the International
+IEEE TRANSACTIONS ON NEURAL NETWORKS AND LEARNING SYSTEMS, VOL. X, NO. X, MAY 2022                                                     15
+
+
+
+     Conference on Machine Learning, pages 2048–2057, 2015.                          Bing Wang is a Ph.D. student at Department of
+[49] F. Xue, X. Wang, Z. Yan, Q. Wang, J. Wang, and H. Zha. Local supports           Computer Science, University of Oxford. Before
+     global: Deep camera relocalization with sequence enhancement. In                that, he obtained his BEng Degree at Shenzhen Uni-
+     Proceedings of the IEEE International Conference on Computer Vision,            versity, China. His research interest lies in camera
+     pages 2841–2850, 2019.                                                          localization, feature detection, description & match-
+[50] Z. Yin and J. Shi. GeoNet: Unsupervised Learning of Dense Depth,                ing, and cross-domain representation learning.
+     Optical Flow and Camera Pose. In Proceedings of the IEEE Conference
+     on Computer Vision and Pattern Recognition, pages 1983–1992, 2018.
+[51] H. Zhan, R. Garg, C. Saroj Weerasekera, K. Li, H. Agarwal, and
+     I. Reid. Unsupervised learning of monocular depth estimation and visual
+     odometry with deep feature reconstruction. In Proceedings of the IEEE
+     Conference on Computer Vision and Pattern Recognition, pages 340–
+     349, 2018.
+[52] X. Zheng and J. Zhu. Efficient lidar odometry for autonomous driving.
+     IEEE Robotics and Automation Letters, 6(4):8458–8465, 2021.
+[53] T. Zhou, M. Brown, N. Snavely, and D. G. Lowe. Unsupervised learning
+     of depth and ego-motion from video. In Proceedings of the IEEE
+     Conference on Computer Vision and Pattern Recognition, pages 6612–
+     6619, 2017.
+
+
+
+
+                        Changhao Chen is a Lecturer at College of Intelli-
+                        gence Science and Technology, National University            Niki Trigoni is a professor at the Department of
+                        of Defense Technology. Before that, he obtained his          Computer Science, University of Oxford. She is
+                        Ph.D. degree at University of Oxford (UK), M.Eng.            currently the director of the EPSRC Centre for Doc-
+                        degree at National University of Defense Technology          toral Training on Autonomous Intelligent Machines
+                        (China), and B.Eng. degree at Tongji University              and Systems, and leads the Cyber Physical Systems
+                        (China). His research interest lies in robotics, com-        Group. Her research interests lie in intelligent and
+                        puter vision and cyberphysical systems.                      autonomous sensor systems with applications in po-
+                                                                                     sitioning, healthcare, environmental monitoring and
+                                                                                     smart cities.
+
+
+
+
+                        Stefano Rosa is a research fellow at Istituto Ital-
+                        iano di Tecnologia (IIT). He was a postdoctoral
+                        researcher at University of Oxford, working on the
+                        EPSRC Programme Grant “Mobile Robotics: En-
+                        abling a Pervasive Technology of the Future”. He
+                        achieved his MS degree in Computer Engineering
+                        from Politecnico di Torino in 2008, and his Ph.D.
+                        degree in Robotics from Istituto Italiano di Tecnolo-
+                        gia (IIT). His research interests include localization
+                        and mapping for mobile robotics, computer vision
+                        applied to robot navigation, and human-robot inter-          Andrew Markham is an associate professor at
+action.                                                                              the Department of Computer Science, University of
+                                                                                     Oxford. He obtained his BSc (2004) and PhD (2008)
+                                                                                     degrees from the University of Cape Town, South
+                                                                                     Africa. He is the Director of the MSc in Software
+                                                                                     Engineering. He works on resource-constrained sys-
+                                                                                     tems, positioning systems, in particular magneto-
+                                                                                     inductive positioning and machine intelligence.
+
+                        Chris Xiaoxuan Lu is an assistant professor at
+                        School of Informatics, University of Edinburgh. Be-
+                        fore that, he obtained his Ph.D degree at University
+                        of Oxford, and MEng degree at Nanyang Technology
+                        University, Singapore. His research interest lies in
+                        Cyber Physical Systems, which use networked smart
+                        devices to sense and interact with the physical world.
+

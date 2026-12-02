@@ -1,0 +1,685 @@
+Dabbabi and Delleji ﻿                                                                                                     Visual Computing for Industry,
+Visual Computing for Industry, Biomedicine, and Art             (2025) 8:18
+https://doi.org/10.1186/s42492-025-00200-2                                                                                         Biomedicine, and Art
+
+
+ ORIGINAL ARTICLE                                                                                                                                          Open Access
+
+Graph neural network‑tracker: a graph
+neural network‑based multi‑sensor fusion
+framework for robust unmanned aerial vehicle
+tracking
+Karim Dabbabi1* and Tijeni Delleji2
+
+
+
+  Abstract
+  Unmanned aerial vehicle (UAV) tracking is a critical task in surveillance, security, and autonomous navigation appli-
+  cations. In this study, we propose graph neural network-tracker (GNN-tracker), a novel GNN-based UAV tracking
+  framework that effectively integrates graph-based spatial-temporal modelling, Transformer-based feature extraction,
+  and multi-sensor fusion to enhance tracking robustness and accuracy. Unlike traditional tracking approaches, GNN-
+  tracker dynamically constructs a spatiotemporal graph representation, improving identity consistency and reducing
+  tracking errors under OCC-heavy scenarios. Experimental evaluations on optical, thermal, and fused UAV datasets
+  demonstrate the superiority of GNN-tracker (fused) over state-of-the-art methods. The proposed model achieves mul-
+  tiple object tracking accuracy (MOTA) scores of 91.4% (fused), 89.1% (optical), and 86.3% (thermal), surpassing TransT
+  by 8.9% in MOTA and 7.7% in higher order tracking accuracy (HOTA). The HOTA scores of 82.3% (fused), 80.1% (optical),
+  and 78.7% (thermal) validate its strong object association capabilities, while its frames per second of 58.9 (fused), 56.8
+  (optical), and 54.3 (thermal) ensures real-time performance. Additionally, ablation studies confirm the essential role
+  of graph-based modelling and multi-sensor fusion, with performance drops of up to 8.9% in MOTA when these com-
+  ponents are removed. Thus, GNN-tracker (fused) offers a highly accurate, robust, and efficient UAV tracking solution,
+  effectively addressing real-world challenges across diverse environmental conditions and multiple sensor modalities.
+  Keywords Unmanned aerial vehicle tracking, Graph neural network, Multi-sensor fusion, Transformer network, Real-
+  time tracking, Spatiotemporal modelling, Deep learning, Optical-thermal fusion
+
+
+Introduction                                                                               autonomous navigation [1]. However, as UAV deploy-
+Unmanned aerial vehicles (UAVs) have seen significant                                      ment increases, so do concerns regarding security and
+advancements in applications ranging from surveillance,                                    airspace regulation, necessitating the development of
+environmental monitoring, military reconnaissance, and                                     robust detection and tracking systems to counter unau-
+                                                                                           thorized UAV intrusions [2]. Visual-based tracking
+                                                                                           remains the preferred solution due to its efficiency in
+*Correspondence:
+                                                                                           diverse environmental conditions [3]. However, tracking
+Karim Dabbabi                                                                              UAVs presents challenges, including occlusions (OCCs),
+dabbabikarim@hotmail.com
+1
+                                                                                           background clutter (BC), low resolution (LR), fast motion
+  Research Laboratory of Analyse and Processing of Electrical
+and Energetic Systems, Faculty of Sciences of Tunis, Tunis El Manar
+                                                                                           (FM), and adverse weather conditions [4]. Traditional
+University, Tunis 2092, Tunisia                                                            tracking methodologies predominantly rely on filtering-
+2
+  Science and Technology for Defense Laboratory, Military Research                         based approaches, such as Kalman filters and particle
+Center, Aouina Military Base, Taieb Mhiri City, Tunis 2045, Tunisia
+                                                                                           filters, which estimate object motion and update state
+
+
+                                         © The Author(s) 2025. Open Access This article is licensed under a Creative Commons Attribution 4.0 International License, which
+                                         permits use, sharing, adaptation, distribution and reproduction in any medium or format, as long as you give appropriate credit to the
+                                         original author(s) and the source, provide a link to the Creative Commons licence, and indicate if changes were made. The images or
+                                         other third party material in this article are included in the article’s Creative Commons licence, unless indicated otherwise in a credit line
+                                         to the material. If material is not included in the article’s Creative Commons licence and your intended use is not permitted by statutory
+                                         regulation or exceeds the permitted use, you will need to obtain permission directly from the copyright holder. To view a copy of this
+                                         licence, visit http://​creat​iveco​mmons.​org/​licen​ses/​by/4.​0/.
+Dabbabi and Delleji ﻿Visual Computing for Industry, Biomedicine, and Art   (2025) 8:18                                     Page 2 of 11
+
+
+
+
+predictions [5]. While these methods are computation-                        The main contributions of the proposed GNN-tracker
+ally efficient, they struggle in complex tracking scenarios,               are summarized below:
+particularly when UAVs experience sudden trajectory
+shifts or undergo OCCs [6]. More recent approaches,                          • We introduce a novel GNN-based spatiotemporal
+such as SORT, DeepSORT, and ByteTrack, integrate                               model for UAV tracking, which dynamically models
+deep learning-based feature extraction to enhance object                       inter-object relations.
+association accuracy [7]. However, these filtering-based                     • We integrate multi-sensor fusion (thermal and opti-
+models fail to effectively capture long-range dependen-                        cal), improving robustness in diverse visibility and
+cies and spatial-temporal relationships between tracked                        environmental conditions.
+objects [8].                                                                 • A lightweight Transformer-based attention module
+   Recent state-of-the-art tracking models have evolved                        is employed to enhance feature discriminability and
+beyond filtering-based approaches, exploring trans-                            identity consistency.
+former-based architectures, graph-based tracking, and                        • We propose an adaptive weighting mechanism based
+hybrid-deep-learning models. Transformer-based track-                          on confidence scores to dynamically fuse sensor data
+ing models, such as OSTrack and MixFormer, lever-                              based on modality reliability.
+age self-attention mechanisms to model long-range                            • Extensive experiments and ablation studies validate
+dependencies, improving tracking robustness in OCC-                            the model’s superiority over state-of-the-art trackers
+heavy scenarios [9]. Graph-based approaches, including                         in accuracy, robustness, and real-time performance.
+graph neural networks (GNNs), dynamically construct
+spatial-temporal object relationships, enhancing iden-                        This paper is structured as follows: Introduction sec-
+tity retention and improving re-identification accuracy                    tion reviews UAV tracking models. Methods section
+[10]. Hybrid methods, such as STARK and SiamMOT,                           presents the proposed methodology based on the GNN-
+integrate convolutional neural network (CNN)-based                         tracker framework, detailing its main components and
+feature extraction with transformer architectures to                       the materials used. Results and Discussions section
+boost performance in multiple object tracking (MOT)                        analyses GNN-tracker’s tracking performance, compar-
+scenarios [11]. However, despite their advancements,                       ing it to state-of-the-art methods on optical, thermal, and
+these approaches exhibit notable limitations. Trans-                       fused UAV datasets, while also discussing key findings.
+former-based models, while effective at capturing                          Finally, Conclusions section concludes the study and out-
+global dependencies, require significant computational                     lines directions for future research.
+resources, making them unsuitable for real-time appli-
+cations on resource-constrained UAVs [12]. Addition-                       Related works
+ally, graph-based trackers require accurate node and                       Various approaches have been explored for UAV track-
+edge construction; errors in graph formation led to                        ing, ranging from traditional filtering-based methods
+identity switches (IDSW) and tracking inconsistencies                      to modern deep learning and hybrid models. Filtering-
+[13]. Hybrid approaches, while benefiting from CNN-                        based methods, such as Kalman filters and particle filters,
+transformer integration, suffer from increased model                       have been widely used for motion prediction and state
+complexity and higher inference times, making them less                    estimation [1]. Kalman filters provide computational effi-
+efficient for real-time UAV tracking [14].                                 ciency and work well under stable motion conditions;
+   To overcome these challenges, we propose GNN-                           however, they struggle with abrupt motion changes and
+tracker, a novel GNN-based tracking framework that                         OCCs [2]. On the other hand, particle filters handle non-
+integrates graph-based spatial-temporal representations,                   linear and non-Gaussian motion, yet they demand high
+Transformer-enhanced feature extraction, and multi-                        computational power due to the need for numerous par-
+sensor fusion to enhance UAV tracking accuracy and                         ticles [3]. To address these limitations, deep learning-
+robustness. Unlike filtering-based models, GNN-tracker                     based trackers such as DeepSORT integrate CNN-based
+constructs a dynamic spatiotemporal graph, where UAVs                      appearance models, significantly improving identity
+are represented as nodes, and their spatial-temporal rela-                 preservation under OCC [4]. Nevertheless, these models
+tionships are modelled as edges. This design improves                      remain sensitive to appearance variations, making them
+object re-identification, OCC handling, and long-range                     less effective in complex tracking environments. Fur-
+dependency modelling, enhancing tracking robustness                        thermore, ByteTrack refines detection-based tracking by
+in complex environments. Additionally, the integration                     considering both high- and low-confidence detections,
+of a Transformer-based attention mechanism allows the                      which enhances performance in crowded environments.
+model to dynamically update track identities, mitigating                   However, despite these improvements, re-identification
+IDSW and fragmentation issues.                                             of objects after prolonged OCCs remains a challenge [5].
+Dabbabi and Delleji ﻿Visual Computing for Industry, Biomedicine, and Art   (2025) 8:18                                     Page 3 of 11
+
+
+
+
+In parallel, transformer-based trackers, including TransT,                 Methods
+OSTrack, and MixFormer, utilize self-attention mecha-                      Methodology
+nisms to capture global dependencies, making them                          Overview of the GNN‑tracker
+highly effective in OCC-heavy scenarios [6]. Despite their                 The GNN-tracker is developed to enhance UAV tracking
+high accuracy, these models require substantial compu-                     by leveraging a GNN-based framework that integrates
+tational resources, which makes them impractical for                       graph convolutional networks (GCNs) and Transformer-
+real-time UAV tracking on resource-limited platforms                       based attention mechanisms. The flowchart of the pro-
+[9]. More recently, approaches such as TATrack have                        posed model is illustrated in Fig. 1. Firstly, the tracking
+sought to improve computational efficiency by integrat-                    process begins with graph construction, where UAV
+ing target-aware attention mechanisms, achieving state-                    detections in each frame are represented as nodes in a
+of-the-art performance on multiple benchmarks [15].                        spatiotemporal graph, and edges are established based on
+Similarly, graph-based approaches, such as GNN-based                       spatial proximity and temporal continuity. This formula-
+trackers, dynamically model object interactions, lead-                     tion allows for efficient feature propagation and enhances
+ing to improved OCC handling and MOT performance                           object association across frames. Secondly, the feature
+[10]. These methods have demonstrated superior accu-                       extraction module employs a CNN to process raw image
+racy in scenarios involving multiple moving UAVs. How-                     data and extract meaningful spatial features, improving
+ever, they require precise graph construction, as errors in                the model’s ability to distinguish UAVs from background
+node and edge formation can lead to IDSW and incorrect                     noise. Then, the extracted features undergo enhance-
+associations [11].                                                         ment using a Transformer-based attention mechanism,
+   Additionally, recent studies have explored multi-rec-                   which effectively captures long-range dependencies and
+ommender voting-based tracking, such as the online col-                    strengthens object representation. This attention-based
+laboration-based tracking framework, which fuses spatial                   refinement reduces feature ambiguities, particularly in
+and semantic information from deep CNN features [16].                      scenarios involving OCCs, motion blur, and BC. After
+This method enhances robustness and accuracy, out-                         that, the refined UAV embeddings are processed through
+performing 25 state-of-the-art trackers in UAV tracking
+benchmarks. Moreover, hybrid methods, such as STARK
+and SiamMOT, combine CNNs with transformers to
+improve feature extraction and attention-based mod-
+elling. Although these models achieve state-of-the-art
+tracking performance, their increased complexity leads
+to longer inference times, thus limiting real-time appli-
+cability [17].
+   Compared to recent transformer-based trackers such
+as OSTrack and MixFormer, which achieve strong per-
+formance but suffer from high computational demands,
+GNN-tracker offers a more efficient design by combining
+GCNs with lightweight attention. In contrast to STARK
+and ByteTrack, which still face identity switching chal-
+lenges under OCCs, our method maintains better iden-
+tity consistency through graph modelling and adaptive
+sensor fusion.
+   However, despite these improvements, many of these
+state-of-the-art models continue to struggle with the
+trade-offs between tracking accuracy, efficiency, and real-
+time deployment, particularly under challenging environ-
+mental conditions. In response, researchers have turned
+to multi-sensor fusion-based approaches, which signifi-
+cantly enhance tracking performance under challenging
+conditions, such as low visibility and BC [18]. Conse-
+quently, this study proposes GNN-tracker, a framework
+designed to address these limitations by integrating
+graph-based tracking, multi-sensor fusion, and adaptive
+re-identification mechanisms.                                               Fig. 1 Flowchart of the proposed model
+Dabbabi and Delleji ﻿Visual Computing for Industry, Biomedicine, and Art   (2025) 8:18                                         Page 4 of 11
+
+
+
+
+                                                                                                          
+a GCN, which aggregates information from neighbouring                                               QK T
+nodes, ensuring robust object identity consistency and                          Z = Softmax               V                           (2)
+mitigating tracking failures caused by OCCs or sudden                                                 dk
+trajectory changes. Next, the identity association module
+                                                                           where Q, K, V are the query, key, and value matrices,
+employs a Hungarian matching algorithm to assign object
+                                                                           respectively, and dk is the dimensionality of the key vec-
+identities across frames, significantly reducing IDSW and
+                                                                           tors. The Transformer refines UAV embeddings by cap-
+maintaining reliable tracking over extended sequences.
+                                                                           turing long-range dependencies, enabling enhanced
+Subsequently, a multi-sensor fusion module integrates
+                                                                           discrimination between objects.
+thermal and optical sensor data, allowing the model to
+                                                                             The refined UAV embeddings are passed through a
+adapt to varying environmental conditions and ensuring
+                                                                           multi-layer GCN to update node representations. The
+reliable detection under challenging visibility constraints.
+                                                                           node update process follows the propagation rule:
+The fusion mechanism adaptively weights the contribu-
+                                                                                                         
+tion of each modality, improving overall tracking perfor-                        H (l+1) = σ AH (l) W (l)                         (3)
+mance. Finally, a Kalman filter is applied to refine UAV
+trajectories, providing smoother and more reliable object
+                                                                           where H (l) is the feature matrix at layer l , W (l) are train-
+tracking in real-world scenarios by correcting for motion
+                                                                           able weight matrices, and σ is a nonlinear activation
+inconsistencies and sensor noise.
+                                                                           function (ReLU). This update step allows UAV nodes to
+  This structured pipeline allows GNN-tracker to effec-
+                                                                           aggregate information from their spatially and temporally
+tively handle OCCs, BC, IDSW, fast-moving targets, and
+                                                                           connected neighbours, improving tracking accuracy.
+complex motion patterns, making it a highly accurate
+                                                                             After updating node embeddings, the next challenge is
+and efficient UAV tracking solution that surpasses con-
+                                                                           to associate UAV identities across frames while mitigat-
+ventional methods in both optical and thermal tracking
+                                                                           ing IDSW. An attention-based similarity function is used
+scenarios.
+                                                                           to compute association scores between UAV instances in
+  Let a set of detected UAVs in a frame be represented
+                                                                           consecutive frames:
+as nodes V = {v1 , v2 , . . . , vN }, and their relationships
+as edges E = {eij |vi , vj ǫV }. The graph is defined as                                      Hi .Hj
+G = (V , E), where the adjacency matrix A encodes spa-
+                                                                                S(i, j) =                                              (4)
+                                                                                            �Hi ��Hj �
+tial–temporal dependencies. The adjacency matrix is
+constructed as follows:                                                    where Hi and Hj are the feature vectors of UAVs i and j.
+                                                                           The computed similarity scores are input into a Hungar-
+      A       1, if d(vi , vj ) < τ and ti − tj < T                        ian matching algorithm, which assigns UAV identities by
+        ij=                                                          (1)
+              0, otherwise                                                 minimizing association costs.
+                                                                             To further refine trajectories, a Kalman filter is used
+where d(vi , vj ) represents the Euclidean distance between                to smooth UAV motion predictions, ensuring continu-
+UAVs, τ is a predefined distance threshold, and T is the                   ity in tracking. The final output consists of robust UAV
+temporal constraint ensuring valid associations across                     trajectories that adapt dynamically to environmental
+frames.                                                                    conditions.
+  To guarantee the accuracy of the graph construction,                       The Kalman filter operates in two main steps: predic-
+we apply adaptive thresholding based on the spatial dis-                   tion and update.
+tances and temporal constraints between detections. Fur-                     In the prediction step, given the state vector xt and
+thermore, an iterative refinement process is incorporated                  covariance matrix Pt , the predicted state at time t + 1 is
+to remove potential outliers, thereby mitigating errors                    estimated as:
+in node and edge formation. This approach ensures that
+only valid and robust spatial-temporal relationships are                        
+                                                                                xt+1 = Fxt + But                                       (5)
+encoded in the graph.
+  Each UAV detection is associated with a feature vec-                     where  xt+1 denotes the predicted state vector, F is the
+tor extracted using a CNN-based backbone network. Let                      state transition matrix, B presents the control matrix,
+X = {x1 , x2 , . . . , xN } denote the feature set correspond-             and ut presents the control input.
+ing to detected UAVs. These features are then processed                      The error covariance matrix is updated as:
+using a Transformer module, which computes attention-                           t+1 = FPt F T + Q                                     (6)
+                                                                                P
+based feature refinements ensuring improved tracking
+robustness across varying motion patterns as follows:                      where Q represents the process noise covariance.
+Dabbabi and Delleji ﻿Visual Computing for Industry, Biomedicine, and Art   (2025) 8:18                                         Page 5 of 11
+
+
+
+
+  In the update step, upon receiving a new observation                        Using this adaptive fusion strategy, GNN-tracker effec-
+zt+1, the Kalman gain is computed as:                                      tively leverages the strengths of both thermal and optical
+                                                                           sensors. The thermal sensor provides enhanced visibility
+             t+1 H T (H P
+      Kt+1 = P           t+1 H T + R)−1                             (7)   in low-light and adverse weather conditions, while the
+                                                                           optical sensor ensures high-resolution detection in
+where H denotes the observation matrix and R repre-
+                                                                           clear environments. By dynamically adjusting the fusion
+sents the measurement noise covariance.
+                                                                           weights, the system enhances tracking accuracy and
+  The state estimate and covariance update are then
+                                                                           robustness across diverse scenarios.
+given by:
+                                                                              The detection error em i for each modality is computed
+
+      xt+1 = 
+             xt+1 Kt+1 (zt+1 − H
+                                xt+1 )                               (8)   using a heuristic approach, where the deviation of the
+                                                                           sensor’s output from a baseline calibration is measured.
+                                                                           This error is then scaled by the factor λ and normalized
+                          t+1
+      Pt+1 = (I − Kt+1 H )P                                          (9)   by the term Z, ensuring that the adaptive confidence
+   This recursive filtering process ensures smooth tra-                    scores accurately reflect the reliability of each sensor’s
+jectory estimation by reducing abrupt jumps caused by                      detection under varying conditions.
+noisy detections, resulting in robust UAV tracking under                      The resulting confidence scores dynamically modulate the
+varying conditions.                                                        fusion weights, enabling the model to prioritize the most
+   A critical component of GNN-tracker is its multi-sen-                   reliable modality in real-time. This adaptive strategy signifi-
+sor fusion strategy, which combines thermal and optical                    cantly improves tracking robustness, especially in challeng-
+sensor data to enhance detection accuracy under varying                    ing conditions such as low visibility or BC. The effectiveness
+environmental conditions. The fusion process adaptively                    of this mechanism is confirmed in the ablation study (abla-
+assigns weights to each modality based on confidence                       tion study and comparative analysis subsection), where
+scores, ensuring that the most reliable sensor data is uti-                removing the adaptive fusion module leads to an 8.9% drop
+lized for tracking.                                                        in multiple object tracking accuracy (MOTA) and a notice-
+   Let xt and x0 represent the feature vectors extracted                   able increase in the false negative rate (FNR). These results
+from the thermal and optical sensors, respectively. The                    validate that confidence-guided sensor weighting plays a
+fused feature vector xf is obtained through an adaptive                    critical role in enhancing overall tracking performance.
+weighting mechanism:
+      xf = wt xt + w0 x0                                                   Materials
+                                                                   (10)    UAV databases
+where wt and w0 are the adaptive confidence scores for                     The dataset used in this research consists of both thermal
+thermal and optical modalities, respectively, satisfying:                  and optical images collected from various sources. The
+                                                                           optical dataset includes 7045 training images, 2019 vali-
+      wt + w0 = 1, wt , w0 ≥ 0                                     (11)    dation images, and 500 testing images, while the thermal
+  The confidence scores are computed dynamically based                     dataset comprises 2771 training images, 690 validation
+on the detection reliability of each modality. The reliabil-               images, and 300 testing images. Additionally, background
+ity score Rm for a given modality m is estimated using:                    images were included: 300 for the optical dataset and 150
+                                                                           for the thermal dataset.
+                  N
+              1  (−.emi )                                                  This study focuses on, using datasets annotated in
+      Rm =       e                                                 (12)    MOT20 and YOLO formats. In addition to our primary
+              Z
+                 i=1                                                       thermal and optical datasets, several publicly available
+where em i represents the error of detection for modality                  UAV datasets were incorporated to enhance training
+m, λ is a scaling factor, and Z is a normalization term:                   diversity and generalization. These sources are detailed in
+                                                                           data augmentation and preprocessing subsection.
+               N
+                              i                                            The optical dataset is composed of aerial images cap-
+      Z=                  e(−.em )                                (13)    tured in diverse environments, including urban, rural,
+            mε{t,o} i=1                                                    industrial, and natural settings. These images provide a
+  The final weight for each modality is obtained as:                       high-resolution (1920 × 1080) view, ensuring a detailed
+                                                                           representation of objects, such as UAVs, in various light-
+                Rm                                                         ing conditions. The dataset is annotated following the
+      wm =                                                         (14)
+              Rt + R0                                                      MOT20 format, ensuring consistency with standard
+                                                                           MO datasets. It includes key attributes such as bound-
+                                                                           ing boxes, object class labels, and confidence scores. The
+Dabbabi and Delleji ﻿Visual Computing for Industry, Biomedicine, and Art   (2025) 8:18                                     Page 6 of 11
+
+
+
+
+dataset incorporates challenging conditions such as FM,                      • Identification F1 (IDF1) score: Balances precision and
+motion blur, OCC, BC, in-plane rotation (IPR), and LR to                       recall for object re-identification:
+enhance robustness.
+  The thermal dataset consists of infrared images with
+a resolution of 640 × 512 pixels, captured across various
+scenarios, including nighttime, foggy conditions, and                                            2 × IDTP
+                                                                                IDF 1 =                                           (17)
+low-visibility environments. Thermal imaging is advanta-                                  2 × IDTP + IDFP + IDFN
+geous for detecting UAVs in adverse weather conditions                     where IDTP is the number of true positive identity
+and low-light settings. The dataset comprises 27 infra-                    matches, IDFP is the number of false positives, and IDFN
+red videos, each containing multiple UAV instances. The                    is the number of false negatives.
+annotation process follows the YOLO format, converting
+raw labels into structured data, facilitating deep-learn-                    • False positive rate (FPR) and FNR: Indicate tracking
+ing-based detection and tracking.                                              errors by measuring incorrect detections and missed
+  To improve model generalization, the dataset was                             UAV instances.
+expanded using open-source databases: Det-Fly dataset                        • IDSW: Tracks the number of instances where an
+[19], DUT-Anti UAV Detection and Tracking dataset [20],                        object’s identity is mistakenly assigned to another
+ROBOFLOW datasets [21], MCL Drone dataset [22].                                object in consecutive frames, a crucial metric in
+  Preprocessing techniques included removing near-                             assessing the reliability of the tracking model.
+duplicate images using CleanVision software and applying                     • Higher order tracking accuracy (HOTA): This metric
+synthetic augmentation for enhanced variability. The data-                     balances detection accuracy and association perfor-
+set also incorporates two additional testing datasets, one                     mance:
+with clear images and another with three rain artifacts-to                                     √
+evaluate model performance under different conditions.                              HOTA = DetA × AssA                          (18)
+
+Evaluation metrics
+To comprehensively evaluate the performance of the pro-                    where DetA is detection accuracy and AssA is associa-
+posed GNN-tracker, we adopt standard MOT metrics,                          tion accuracy. Frames per second (FPS): Measures com-
+ensuring a fair comparison with existing tracking models.                  putational efficiency in real-time tracking:
+The following key evaluation metrics are used:                                            Total frames
+                                                                                FPS =                                             (19)
+                                                                                         Processing time
+  • MOTA: Measures the overall accuracy of the track-
+    ing system by considering false positives, false nega-
+    tives, and IDSW:                                                       Results and Discussions
+                                                                           Experimental setup
+                                                                           The proposed model was trained and evaluated on a
+                         FN + FP + IDSW                                    high-performance computing system equipped with
+      MOTA = 1 −                                                   (15)    an NVIDIA RTX 3090 GPU, an Intel Core i9 proces-
+                               GT
+                                                                           sor, and 32 GB of RAM. The framework is implemented
+ where FN is the number of false negatives, FP is the                      in PyTorch, utilizing pretrained CNN backbones
+number of false positives, IDSW is the number of iden-                     (ResNet-50) for feature extraction. ResNet-50 was chosen
+tity switches, and GT is the number of ground truth.                       due to its well-established balance between high-quality
+                                                                           feature extraction and computational efficiency. Prelimi-
+  • MOTP: Evaluates the precision of predicted bound-                      nary tests with lighter architectures, such as MobileNet,
+    ing boxes in relation to ground truth annotations:                     showed only marginal speed improvements but led to
+                                                                           a significant reduction in tracking accuracy. Therefore,
+                                                                           ResNet-50 was deemed the optimal choice for our UAV
+                                                                          tracking application, providing robust feature represen-
+                 di                                                        tations essential for accurate identity association. The
+      MOTP =  i                                                   (16)
+              i Ni                                                         model was trained using the Adam optimizer with an
+                                                                           initial learning rate of 1e-4, a batch size of 16, and over
+where di is the distance between predicted and ground
+                                                                           50 training epochs. The training dataset comprises UAV
+truth bounding boxes, and Ni is the number of matches.
+Dabbabi and Delleji ﻿Visual Computing for Industry, Biomedicine, and Art   (2025) 8:18                                      Page 7 of 11
+
+
+
+
+tracking sequences from the curated thermal and opti-                      due to reduced feature quality, GNN-tracker’s ability to
+cal databases. To improve generalization, the model was                    combine optical and thermal cues results in a substantial
+fine-tuned using synthetic augmentation techniques,                        performance boost.
+including Gaussian noise, brightness variations, and                          A key advantage of GNN-tracker is its real-time track-
+OCC simulations.                                                           ing efficiency, with FPS reaching 58.9, far exceeding
+                                                                           TransT (35.6 FPS) and ByteTrack (38.2 FPS). This con-
+Results                                                                    firms that the proposed framework balances accuracy
+Table 1 presents the tracking performance of different                     and computational efficiency effectively. To ensure this
+models evaluated on optical, thermal, and fused datasets,                  real-time performance, we optimized the GNN-tracker
+demonstrating the superiority of GNN-tracker (fused)                       architecture by adopting lightweight operations within
+across multiple performance metrics. The model consist-                    the GCN and Transformer modules, alongside an effi-
+ently achieves higher MOTA, MOTP, IDF1, HOTA, and                          cient graph construction process. These architectural
+FPS, outperforming state-of-the-art methods in both                        choices, combined with the integration of multi-sensor
+optical and thermal conditions.                                            fusion, graph-based modelling, and Transformer-based
+  In the optical dataset, high-resolution imagery ena-                     feature attention, collectively contribute to its superior
+bles models like TransT and ByteTrack to perform well.                     tracking performance under diverse and challenging
+However, GNN-tracker (fused) surpasses them with a                         conditions.
+MOTA of 91.4%, HOTA of 82.3%, and the highest FPS of                          The results presented in Table 2 highlight the superior
+58.9, indicating superior tracking accuracy and real-time                  performance of GNN-tracker (fused) in handling vari-
+processing capability. The incorporation of graph-based                    ous challenging tracking conditions, including OCC, BC,
+modelling and Transformer-based feature attention                          LR, FM, out-of-view (OV), and IPR. The model achieves
+ensures effective UAV identity retention, reducing IDSW                    the highest OCC scores, with 85.3% in optical and 83.2%
+and FPR. TransT, which is the second-best performing                       in thermal, outperforming TransT by 11.8% and 13.5%,
+model in optical, attains MOTA of 82.5% and HOTA of                        respectively. This improvement is attributed to graph-
+74.6%, lagging behind GNN-tracker by 8.9% and 7.7%,                        based feature aggregation and the Transformer-based
+respectively. ByteTrack also exhibits strong performance                   attention mechanism, which effectively reconstruct miss-
+but struggles with maintaining identity consistency, lead-                 ing features and preserves identity consistency under
+ing to a higher IDSW count compared to GNN-tracker                         OCCs. In terms of BC, GNN-tracker (fused) attains
+(fused).                                                                   79.6% accuracy in optical and 77.5% in thermal, signifi-
+  For the thermal dataset, where OCC, BC, and low visi-                    cantly surpassing ByteTrack, which achieves only 60.5%
+bility present additional challenges, GNN-tracker (fused)                  and 55.7%, respectively. This demonstrates that multi-
+achieves a MOTA of 89.5% and a HOTA of 80.6%, out-                         sensor fusion helps differentiate UAVs from cluttered
+performing TransT by 6.8% and 9.3%, respectively. The                      backgrounds, particularly in the thermal domain. The
+multi-sensor fusion strategy enhances detection robust-                    model also excels in low-resolution scenarios, achieving
+ness, allowing the model to adapt to different environ-                    80.2% in optical and 78.9% in thermal, outperforming
+mental conditions effectively. While other methods                         TransT by 10% and 13.1%, respectively. The Transformer-
+experience significant degradation in thermal tracking                     based feature refinement ensures better localization,
+
+
+
+Table 1 Results of different tracking models on optical, thermal, and fused datasets
+Tracker                       MOTA↑            MOTP ↑           IDF1 ↑        HOTA↑        IDSW↓        FPR ↓       FNR↓          FPS↑
+
+SORT (optical)                65.4%            72.1%            60.3%         55.8%        112          7.4%        18.6%         48.5
+DeepSOT (optical)             72.8%            75.5%            68.1%         63.2%        87           5.8%        15.2%         42.7
+ByteTrack (optical)           78.3%            79.2%            73.9%         69.4%        64           4.2%        12.9%         38.2
+TransT (optical)              82.5%            81.4%            78.5%         74.6%        45           3.5%        10.8%         35.6
+GNN-tracker (optical)         89.1%            85.2%            84.7%         80.1%        21           2.1%        7.4%          56.8
+SORT (thermal)                60.8%            69.3%            55.2%         51.4%        128          8.1%        20.3%         47.2
+DeepSORT (thermal)            69.5%            72.8%            64.0%         59.6%        95           6.5%        17.5%         41.5
+ByteTrack (thermal)           74.7%            77.1%            69.8%         66.0%        72           5.1%        13.7%         37.4
+TransT (thermal)              79.2%            80.7%            74.5%         71.3%        50           4.0%        11.5%         34.8
+GNN-tracker (fused)           91.4%            87.9%            86.8%         82.3%        14           1.7%        6.1%          58.9
+Dabbabi and Delleji ﻿Visual Computing for Industry, Biomedicine, and Art   (2025) 8:18                                    Page 8 of 11
+
+
+
+
+Table 2 Results obtained under different attributes for different methods with optical, thermal, and fused dataset
+Tracker                            OCC ↑                 BC ↑               LR ↑             FM ↑              OV ↑             IPR ↑
+
+SORT (optical)                     54.3%                 46.2%              49.5%            50.9%             48.7%            51.3%
+DeepSORT (optical)                 61.8%                 53.6%              55.7%            57.4%             55.9%            58.1%
+ByteTrack (optical)                68.2%                 60.5%              62.4%            66.1%             63.3%            65.7%
+TransT (optical)                   73.5%                 66.8%              70.2%            72.0%             69.4%            71.8%
+GNN-tracker (fused)                85.3%                 79.6%              80.2%            83.4%             81.1%            82.7%
+SORT (thermal)                     49.2%                 42.7%              45.1%            46.8%             43.5%            44.9%
+DeepSORT (thermal)                 57.4%                 48.9%              52.0%            55.1%             50.8%            52.3%
+ByteTrack (thermal)                63.9%                 55.7%              59.1%            61.2%             58.4%            60.5%
+TransT (thermal)                   69.7%                 62.9%              65.8%            68.4%             65.1%            67.3%
+GNN-tracker (fused)                83.2%                 77.5%              78.9%            81.0%             79.4%            80.6%
+
+
+
+
+whereas other models, particularly SORT and Deep-                          TransT, ByteTrack, and DeepSORT, achieving the highest
+SORT, struggle due to their reliance on high-resolution                    scores across all attributes. These results underscore the
+appearance features. When handling FM, GNN-tracker                         importance of integrating spatial-temporal graph mod-
+(fused) records an FM score of 83.4% in optical and                        elling with multi-sensor fusion, enabling the model to
+81.0% in thermal, demonstrating strong adaptability                        adapt to dynamic UAV behaviours more effectively than
+to high-speed UAVs. The graph structure propagates                         traditional methods. These findings highlight the strong
+temporal dependencies while the Kalman filter refines                      potential of GNN-tracker for real-world UAV tracking
+trajectory estimates, reducing errors in high-speed con-                   applications, where environmental conditions vary sig-
+ditions. In comparison, ByteTrack and TransT lag behind                    nificantly, and tracking robustness is essential.
+by 17.3% and 12.6%, respectively. OV tracking remains                         To justify the high frame rate achieved by the GNN-
+another challenging aspect, but GNN-tracker (fused)                        tracker (58.9 FPS in the fused configuration), we per-
+achieves 81.1% in optical and 79.4% in thermal, outper-                    formed a detailed runtime profiling analysis of its main
+forming TransT by 11.7% and 14.3%, respectively. The                       computational modules. The Transformer-based feature
+graph-based representation enhances object association,                    extraction accounts for approximately 50% of the infer-
+mitigating identity fragmentation when UAVs reappear                       ence time, the GCN layers for 30%, and the multi-sensor
+after temporary disappearances. Lastly, IPRs alter UAV                     fusion module for 20%. This distribution confirms that
+appearance, often leading to tracking failures, but GNN-                   the model is well-balanced in terms of computational
+tracker (fused) achieves an IPR score of 82.7% in optical                  load and validates the design choice to integrate light-
+and 80.6% in thermal, maintaining identity consistency                     weight, parallelizable modules. The relatively low over-
+despite rotations. The Transformer-based feature atten-                    head of the fusion module also highlights the efficiency
+tion mechanism enables robust spatial representation,                      of the adaptive weighting mechanism used to combine
+reducing misclassification errors under extreme rota-                      thermal and optical features.
+tions. In contrast, TransT and ByteTrack show moder-                          To support such real-world deployment at scale, it
+ate performance, struggling with severe rotations due                      is also crucial to consider the model’s computational
+to their less effective feature adaptation mechanisms.                     behaviour as UAV density increases. The computational
+Overall, these findings confirm that GNN-tracker (fused)                   complexity of the GNN-tracker increases approximately
+significantly outperforms state-of-the-art models across                   linearly with the number of UAV detections due to the
+all tracking challenges. The graph-based modelling,                        graph construction and message-passing procedures. By
+Transformer-enhanced feature extraction, and multi-                        leveraging parallelized Transformer and GCN computa-
+sensor fusion contribute to its superior robustness under                  tions, the system maintains real-time performance for
+OCCs, motion blur, and low visibility conditions. Nota-                    moderate-to-high target densities. However, in extremely
+bly, the fusion of optical and thermal data enhances                       dense scenarios, additional computational overhead may
+tracking accuracy, particularly in scenarios with BC,                      slightly impact performance. Future work will focus on
+OCCs, and low-resolution imagery. Compared to exist-                       further optimizing these steps to enhance scalability on
+ing models, GNN-tracker (fused) consistently surpasses                     resource-limited platforms.
+Dabbabi and Delleji ﻿Visual Computing for Industry, Biomedicine, and Art   (2025) 8:18                                     Page 9 of 11
+
+
+
+
+Ablation study and comparative analysis                                      These consistent improvements across thermal, optical,
+To evaluate the contribution of each component in                          and fused domains validate the robustness of GNN-tracker
+GNN-tracker (fused), an ablation study was conducted                       in diverse UAV tracking environments.
+by systematically removing key modules, including the
+Transformer module, GCN layers, and multi-sensor                           Conclusions
+fusion. The results, summarized in Table 3, demonstrate                    In this paper, we proposed GNN-tracker, a novel GNN-
+the impact of each component on overall tracking per-                      based UAV tracking framework that integrates graph-
+formance across different challenging attributes. The                      based spatial-temporal modelling, Transformer-based
+study confirms that each module plays a crucial role in                    feature extraction, and multi-sensor fusion to enhance
+improving tracking accuracy and robustness. Removing                       tracking accuracy and robustness. The experimental
+the Transformer module results in a 7.8% drop in HOTA,                     evaluation demonstrated that GNN-tracker (fused) sig-
+revealing that the self-attention mechanism is essential                   nificantly outperforms state-of-the-art methods across
+for long-range feature refinement and object re-identi-                    multiple tracking benchmarks, particularly in challenging
+fication under OCCs and BC. Additionally, the absence                      conditions such as OCC, BC, LR, FM, OV scenarios, and
+of the GCN layer causes a drastic decline in MOTA and                      IPR.
+IDF1, highlighting the importance of graph-based fea-                        Our results show that GNN-tracker (fused) achieved a
+ture aggregation for maintaining identity consistency and                  MOTA of 91.4%, a HOTA of 82.3%, and an FPS of 58.9,
+spatial-temporal correlation. This leads to increased frag-                surpassing TransT by 8.9% in MOTA and 7.7% in HOTA.
+mentation in UAV trajectories and a higher occurrence of                   The integration of multi-sensor fusion proved essential
+IDSW.                                                                      for handling thermal-optical variations, leading to an
+   The multi-sensor fusion mechanism is particularly                       8.9% performance gain in MOTA compared to a model
+significant in scenarios where thermal and optical data                    without fusion. Additionally, the Transformer-based
+complement each other. Without this fusion, MOTA                           attention mechanism contributed significantly to track-
+decreases by 8.9%, demonstrating that integrating multi-                   ing robustness, preventing IDSW and improving UAV
+modal sensor data is crucial for enhancing detection in                    detection in cluttered environments. The GCN module
+challenging environments such as low visibility, BC,                       was shown to be vital for maintaining spatial-temporal
+and extreme lighting conditions. Furthermore, without                      correlations, as removing it resulted in an 11.2% drop
+fusion, the FNR increases, confirming that thermal imag-                   in MOTA, demonstrating its role in object association
+ing aids in detecting UAVs that may be obscured in the                     accuracy.
+optical spectrum.                                                            With real-time FPS and efficient module design, GNN-
+   From Table 3, it is evident that the full GNN-tracker                   tracker is well-suited for deployment in onboard UAV
+(fused) model achieves the highest performance across                      tracking systems under real-world constraints.
+all evaluation metrics, with a MOTA of 91.4%, HOTA of                        A comprehensive ablation study highlighted the criti-
+82.3%, and an FPS of 58.9. This confirms that the integra-                 cal role of each component, proving that the combination
+tion of Transformer-based attention, GCN for spatial-                      of graph modelling, Transformer feature refinement, and
+temporal modelling, and multi-sensor fusion collectively                   multi-sensor fusion provides an optimal balance between
+ensures optimal UAV tracking across diverse operational                    accuracy and computational efficiency. The findings
+conditions. Compared to reduced versions of the model,                     validate GNN-tracker’s effectiveness in real-world UAV
+the full version demonstrates superior adaptability to                     tracking applications, where environmental conditions
+OCCs, FM, and OV scenarios, making it the most robust                      vary significantly, requiring a model capable of adapting
+UAV tracking solution tested in this study.                                dynamically to these challenges.
+
+
+
+Table 3 Ablation study results on optical, thermal, and fused datasets
+Model variation                           MOTA        IDF1        HOTA     OCC           BC      LR      FM      OV      IPR      FPS
+
+GNN-tracker (w/o Transformer)             81.6%       76.2%       72.3%    72.5%         67.9%   69.0%   70.4%   68.1%   71.3%    47.9
+GNN-tracker (w/o GCN)                      77.9%      71.4%       68.5%    67.9%         61.5%   65.2%   65.2%   63.7%   67.4%    45.1
+GNN-tracker (w/o multi-sensor fusion)      80.2%      73.9%       70.6%    70.1%         65.3%   68.0%   68.0%   66.4%   69.5%    49.6
+Full GNN-tracker (optical)                 89.1%      84.7%       80.1%    82.4%         76.9%   78.3%   80.7%   78.5%   79.6%    56.8
+Full GNN-tracker (thermal)                 86.3%      81.2%       78.7%    78.9%         73.3%   74.7%   77.2%   74.6%   76.1%    54.3
+Full GNN-tracker (fused)                   91.4%      86.8%       82.3%    85.3%         79.6%   80.2%   83.4%   81.1%   82.7%    58.9
+Dabbabi and Delleji ﻿Visual Computing for Industry, Biomedicine, and Art        (2025) 8:18                                                         Page 10 of 11
+
+
+
+
+  Despite its strong performance, GNN-tracker still faces                       Declarations
+certain limitations. Computational complexity remains
+                                                                                Competing interests
+an area for improvement, and further optimizations                              The authors declare no conflict of interest.
+could enhance its deployment in resource-constrained
+environments. Additionally, the model’s adaptability
+                                                                                Received: 17 February 2025 Accepted: 2 July 2025
+could be further refined by integrating self-supervised
+learning techniques to reduce dependency on labelled
+data and enhance generalization across diverse UAV
+tracking environments.                                                          References
+  For future work, we plan to extend GNN-tracker                                1. Zhang MJ, Liang HW, Zhou PF (2023) UGV-UAV cooperative 3D multi-
+by developing lightweight architectures (e.g., using                                object tracking based on multi-source data fusion. In: Proceedings of the
+                                                                                    2023 IEEE international conference on unmanned systems, IEEE, Hefei,
+MobileNet backbones or pruning strategies) for edge-                                13–15 October 2023. https://​doi.​org/​10.​1109/​ICUS5​8632.​2023.​10318​231
+device deployment, ensuring real-time tracking with                             2. Sakellariou N, Lalas A, Votis K, Tzovaras D (2024) Multi-sensor fusion for
+minimal computational overhead. Although the current                                UAV classification based on feature maps of image and radar data. arXiv
+                                                                                    preprint arXiv: 2410.16089
+experiments are conducted on high-performance GPUs,                             3. Dai B, He YQ, Yang LY, Su Y, Yue YF, Xu WL (2020) SIMSF: a scale insensitive
+the architecture is modular and adaptable for embedded                              multi-sensor fusion framework for unmanned aerial vehicles based on
+UAV platforms such as Jetson Xavier or Nano.                                        graph optimization. IEEE Access 8:118273–118284. https://​doi.​org/​10.​
+                                                                                    1109/​ACCESS.​2020.​30005​55
+  Additionally, we aim to enhance multi-modal fusion                            4. Xu CG, Li R, Shi YJ, Zhou C (2023) Multi-sensor fusion framework based
+strategies by incorporating radar and LiDAR data to                                 on GPS state detection. In: Proceedings of the 2nd conference on fully
+improve UAV detection in extreme weather conditions.                                actuated system theory and applications, IEEE, Qingdao, 14–16 July 2023.
+                                                                                    https://​doi.​org/​10.​1109/​CFAST​A57821.​2023.​10243​321
+Overall, GNN-tracker presents a significant advance-                            5. Zhang SH, Yao YJ, Jiang F, Mo JH, Wu ZQ, Liang JL (2024) Fault prediction
+ment in UAV tracking, offering a highly accurate, robust,                           of unmanned aerial vehicles based on entropy weight fusion and tempo-
+and efficient framework capable of handling complex                                 ral graph convolutional network with non-Euclidian structure. Meas Sci
+                                                                                    Technol 35(5):055105. https://​doi.​org/​10.​1088/​1361-​6501/​ad24b6
+real-world scenarios.                                                           6. Cui C, Chen L, Sun YZ, Fu C (2022) UAV power line inspection based on
+                                                                                    multi-sensor fusion. In: Proceedings of the international conference on
+Abbreviations                                                                       artificial intelligence and intelligent information processing (AIIIP 2022),
+UAV	Unmanned aerial vehicle                                                        SPIE, Qingdao, 30 November 2022. https://​doi.​org/​10.​1117/​12.​26602​59
+GNN	Graph neural network                                                       7. Lusardi C, Taufique AMN, Savakis A (2021) Robust multi-object tracking
+MOTA	Multiple object tracking accuracy                                             using re-identification features and graph convolutional networks. In:
+HOTA	Higher order tracking accuracy                                                Proceedings of the IEEE/CVF international conference on computer
+CNN	Convolutional neural network                                                   vision, IEEE, Montreal, 11–17 October 2021. https://​doi.​org/​10.​1109/​
+GCN	Graph convolutional network                                                    ICCVW​54120.​2021.​00433
+MOT	Multiple object tracking                                                   8. de Albuquerque PK, Ferrari JF, Hieb M, Costa P, Sherry L, Raz A (2023) Multi-
+FNR	False negative rate                                                            sensor placement and information fusion analysis to enable beyond visual
+FM	Fast motion                                                                     line of sight operations for small uncrewed aerial vehicles. In: Proceedings
+OCC	Occlusion                                                                      of the 2023 IEEE/AIAA 42nd digital avionics systems conference, IEEE, Barce-
+BC	Background clutter                                                              lona, 1–5 October 2023. https://​doi.​org/​10.​1109/​DASC5​8513.​2023.​10311​249
+IPR	In-plane rotation                                                          9. Yao SL, Guan RW, Huang XY, Li ZX, Sha XY, Yue Y et al (2024) Radar-camera
+LR	Low resolution                                                                  fusion for object detection and semantic segmentation in autonomous
+IDF1	Identification F1                                                             driving: a comprehensive review. IEEE Trans Intell Veh 9(1):2094–2128.
+FPR	False positive rate                                                            https://​doi.​org/​10.​1109/​TIV.​2023.​33071​57
+IDSW	Identity switches                                                         10. Dai J, Liu SL, Hao XY, Ren ZB, Yang X (2022) UAV localization algo-
+FPS	Frames per second                                                              rithm based on factor graph optimization in complex scenes. Sensors
+OV	Out-of-view                                                                     22(15):5862. https://​doi.​org/​10.​3390/​s2215​5862
+                                                                                11. Wen JY, Wang DW, Fang J, Li YQ, Xu ZJ (2024) Multi-object tracking for
+Acknowledgements                                                                    unmanned aerial vehicles based on multi-frame feature fusion. In: Pro-
+The authors would like to express their gratitude to the national research          ceedings of the 2024 IEEE international conference on acoustics, speech
+institutions for providing the necessary computational resources and techni-        and signal processing, IEEE, Seoul, 14–19 April 2024. https://​doi.​org/​10.​
+cal support.                                                                        1109/​ICASS​P48485.​2024.​10447​050
+                                                                                12. Ahmad MW, Akram MU, Mohsan MM, Saghar K, Ahmad R, Butt WH (2024)
+Authors’ contributions                                                              Transformer-based sensor failure prediction and classification framework
+KD implemented the UAV tracking framework, conducted experiments, and               for UAVs. Expert Syst Appl 248:123415. https://​doi.​org/​10.​1016/j.​eswa.​
+analyzed the results; TD conceptualized the study, designed the methodology,        2024.​123415
+and supervised the research. All authors participated in drafting, reviewing,   13. Yao J, Li WW, Zheng ZR, Jia XY (2024) CLGNN: UAV fault diagnosis via
+and approving the final manuscript.                                                 causal learning and graph neural network. In: Proceedings of the 2024
+                                                                                    international joint conference on neural networks, IEEE, Yokohama, 30
+Funding                                                                             June–5 July 2024. https://​doi.​org/​10.​1109/​IJCNN​60899.​2024.​10651​352
+Not applicable.                                                                 14. Kong SP, Gan LN, Wang RF, Zhou GZ (2022) Target tracking algorithm of
+                                                                                    radar and infrared sensor based on multi-source information fusion. In:
+Data availability                                                                   Proceedings of the 2022 international conference on artificial intel-
+The datasets generated and analysed during this study are not publicly              ligence, information processing and cloud computing, IEEE, Kunming,
+available due to confidentiality restrictions and cannot be obtained from the       19–21 August 2022. https://​doi.​org/​10.​1109/​AIIPC​C57291.​2022.​00088
+corresponding author.
+Dabbabi and Delleji ﻿Visual Computing for Industry, Biomedicine, and Art              (2025) 8:18   Page 11 of 11
+
+
+
+
+15. Li SW, Yang XY, Wang XC, Zeng D, Ye HZ, Zhao QJ (2024) Learning target-
+    aware vision transformers for real-time UAV tracking. IEEE Trans Geosci
+    Remote Sens 62:4705718. https://​doi.​org/​10.​1109/​TGRS.​2024.​34174​00
+16. Fu CH, Ding FQ, Li YM, Jin J, Feng C (2020) DR2Track: towards real-time
+    visual tracking for UAV via distractor repressed dynamic regression. In:
+    Proceedings of the IEEE/RSJ international conference on intelligent
+    robots and systems, IEEE, Las Vegas, 24 October 2020–24 January 2021.
+    https://​doi.​org/​10.​1109/​IROS4​5743.​2020.​93417​61
+17. Zhang YZ, Li SB, Yang L, Zhu YW, Liao ZH, Wang Y et al (2024) FW-UAV
+    fault diagnosis based on multilevel task knowledge supplement network
+    under small samples. IEEE Trans Instrum Meas 73:3528814. https://​doi.​
+    org/​10.​1109/​TIM.​2024.​34499​57
+18. Isaac-Medina BKS, Poyser M, Organisciak D, Willcocks CG, Breckon TP,
+    Shum HPH (2021) Unmanned aerial vehicle visual detection and tracking
+    using deep neural networks: a performance benchmark. In: Proceed-
+    ings of the IEEE/CVF international conference on computer vision, IEEE,
+    Montreal, 11–17 October 2021. https://​doi.​org/​10.​1109/​ICCVW​54120.​
+    2021.​00142
+19. Zheng Y, Chen Z, Lv DL, Li ZX, Lan ZZ, Zhao SY (2021) Air-to-air visual
+    detection of micro-UAVs: An experimental evaluation of deep learning.
+    IEEE Robot Autom Lett 6(2):1020–1027. https://​doi.​org/​10.​1109/​LRA.​2021.​
+    30560​59
+20. Zhao J, Zhang JS, Li DD, Wang D (2022) Vision-based anti-UAV detection
+    and tracking. IEEE Trans Intell Transp Syst 23(12):25323–25334. https://​doi.​
+    org/​10.​1109/​TITS.​2022.​31776​27
+21. Shandilya SK, Srivastav A, Yemets K, Datta A, Nagar AK (2023) YOLO-based
+    segmented dataset for drone vs. bird detection for deep and machine
+    learning algorithms. Data Brief 50:109355. https://​doi.​org/​10.​1016/j.​dib.​
+    2023.​109355
+22. Wang Y, Chen YR, Choi J, Kuo C-CJ (2019) Towards visible and thermal
+    drone monitoring with convolutional neural networks. APSIPA Trans
+    Signal Inf Process 8:e5. https://​doi.​org/​10.​1017/​ATSIP.​2018.​30
+
+
+Publisher’s Note
+Springer Nature remains neutral with regard to jurisdictional claims in pub-
+lished maps and institutional affiliations.
+

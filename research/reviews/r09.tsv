@@ -1,0 +1,26 @@
+core_id	decision	task_scope	fusion_level	quantitative_evidence	judgment
+C201	method_transfer	nonlinear target track fusion over lossy/delayed networks	ANN state fuser	Simulation finds large local training-data demand; enhanced training improves packet-loss/delay robustness	Important early direct neural output-fusion precedent and generalization warning
+C202	background	map-free vehicle trajectory prediction	raw sensor BEV to multimodal future trajectories	Competitive nuScenes/Argoverse2 results; values omitted	Future prediction reference, not sensor reliability or processed-output fusion
+C203	method_transfer	radar-camera 3D detection	BEV feature fusion	SOTA nuScenes/VoD; 21-28 FPS	Strong radar-camera feature baseline, not track-state fusion
+C204	method_transfer	camera-radar 3D detection	proposal-level cross-attention fusion	41.1% mAP, 52.3% NDS; +8.7/+10.8 over camera	Quantified early/proposal fusion comparator
+C205	background	autonomous-driving fusion review	review	No standalone method result	Recent architecture and benchmark map
+C206	method_transfer	mmWave radar-camera target tracking	DNN-LSTM decision framework with sensor-failure handling	Experiments demonstrate advantages; abstract omits values	Direct predecessor for neural processed-sensor fusion under individual failure
+C207	background	truck reverse-parking perception review	review	No standalone method result	Weak scope relevance
+C208	method_transfer	visual-inertial trajectory estimation	soft/hard selective feature masks	Three datasets show robustness to corruption/missing/misalignment	Foundational precursor to SelectFusion; reliability is latent attention rather than calibrated probability
+C209	method_transfer	camera-LiDAR 3D detection	bidirectional feature fusion plus cross-modal consistency loss	SOTA KITTI/JRDB/SUN-RGBD and robust sparse point clouds; values omitted	Relevant consistency regularization baseline
+C210	method_transfer	camera-LiDAR 3D detection under uncertainty/misalignment	probabilistic classification/regression and uncertainty sampling	AP up to +7%; temporal misalignment AP up to +20%	Strong evidence that explicit uncertainty sampling improves corrupted fusion
+C211	method_transfer	distributed-camera multitarget tracking	deep appearance plus information-weighted consensus track fusion	Public-dataset superiority; values omitted	Relevant distributed association/fusion architecture
+C212	method_transfer	occluded multimodal object detection	visibility reasoning and cross-modal feature completion	Heavy-occlusion OL-mAP +8.75%; real-time	Useful missing-information reconstruction baseline, detection level
+C213	method_transfer	LiDAR-camera adverse-weather detection	confidence-estimated bidirectional cross-attention	Fog mAP 66.2%; snow 66.6%	Relevant confidence-based noise-propagation control
+C214	exclude_task_reversed	object detection in UAV imagery	text/image/internal structural fusion	AP 0.246 and APs 0.171 on VisDrone	Not detection of UAV targets or multiple physical sensor outputs
+C215	background	UAV ownship navigation localization	genetic adaptive EKF covariance	Simulation improves accuracy/robustness; values omitted	Ownship rather than external target
+C216	method_transfer	LiDAR-radar obstacle detection/tracking in dust	adaptive output confidence fusion	Real mine: detects 30-40 cm obstacles at 60 m and filters dust false alarms	Strong real-environment processed-output confidence example
+C217	background	LiDAR/camera/ultrasonic curb detection	KF prediction and measurement fusion	Over 90% accuracy; about 10 ms CPU/100 ms Xavier	Engineering fusion example, different target
+C218	sensor_frontend	single-radar adaptive target tracking	CNN adaptive radar processing	Tracking accuracy 95.2 vs 80%; response 120 vs 250 ms in simulation	Sensor-front-end evidence only; future multisensor work
+C219	method_transfer	multiagent collaborative target tracking	factor graph plus self-attention GNN	Simulation improves accuracy and cost; values omitted	Relevant heterogeneous network fusion, but lacks uncertainty calibration detail
+C220	background	indoor agent self-localization	deep learning plus particle-filter sensor fusion	Real-time/robust claims; values omitted	Ownship localization
+C221	method_transfer	UAV-mounted multisensor dynamic-target tracking	LSTM-predicted measurement variance plus global KF/adaptive truncation	About 66% accuracy improvement; field UAV experiments with 871 flight samples	Extremely close learned-variance output-fusion precedent; full-text priority
+C222	background	vehicle cooperative self-localization	BiLSTM trajectory prediction plus sensor information	Simulation beats belief propagation; values omitted	Ownship/network localization
+C223	background	underwater robot self-localization	PC/BC-DIM neural fusion	Mean error 1.2704 m; 2.2 ms	Different task despite neural sensor fusion
+C224	method_transfer	radar and EO/IR airborne target detection/tracking	CNN/TCN cross-modal fusion plus KF/deep prediction	Detection accuracy about +12%; tracking error about -18%	Direct heterogeneous airborne-target neural/filter comparator
+C225	method_transfer	panoramic multi-target tracking	image/IMU residual constraints plus dual neural network	Position accuracy +10.96%; speed accuracy +6.32% vs distributed no-feedback	Relevant processed constraints, though sensor and evaluation description is unclear

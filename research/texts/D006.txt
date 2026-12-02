@@ -1,0 +1,1261 @@
+Scientific Reports
+
+
+ARTICLE | Article in Press
+
+SiamDUKF: RGBE Siamese tracking with a differentiable
+unscented Kalman filter
+Yasheng Zhang · Jiayu Qiu · Pengju Li · Yao Lu · Yuqiang Fang · Kaiyuan Zheng
+
+Received: 24 March 2026 / Accepted: 29 October 2026
+© The Author(s) 2026
+
+Abstract
+In practical UAV tracking, performance is often degraded by nonlinear maneuvers, abrupt illumination changes,
+and occlusion. Single-modality trackers therefore struggle to maintain robust performance in complex envi-
+ronments. To address this issue, we propose SiamDUKF, a Siamese-network-based tracking framework that
+integrates RGB and event information with a differentiable unscented Kalman filter (Diff-UKF). Built upon
+SiamFC, the framework adopts a dual-branch backbone with unshared weights to extract modality-specific
+features and employs CBAM for adaptive cross-modal refinement and fusion. In addition, a lightweight MLP
+predicts the process and measurement noise covariance based on tracking confidence and motion nonlinearity,
+enabling end-to-end joint optimization of multimodal feature learning and state estimation. Experimental results
+on the VETD220 dataset show that SiamDUKF achieves a success rate of 62.2%, a precision rate of 83.0%,
+and a tracking speed of 82.7 FPS, indicating competitive accuracy, robustness, and real-time performance.
+
+Keywords Target Tracking · UAV Tracking · Event Camera · Multimodal Fusion · Differentiable Unscented
+Kalman Filter · Siamese Network
+
+
+Introduction
+
+With the rapid advancement of UAV technology in both civilian and military domains, UAVs have been widely
+deployed in applications such as low-altitude security, airspace surveillance, emergency rescue, remote sens-
+ing, mapping, and agricultural/forestry inspection1–4. In these applications, real-time, accurate, and robust target
+tracking is not only an important indicator of UAV autonomy and intelligence, but also a key prerequisite for
+the efficient execution of tasks such as remote sensing observation and low-altitude operations. However, UAV
+target tracking remains highly challenging5–8. These challenges arise not only from the motion characteristics of
+UAV platforms, such as rapid nonlinear maneuvers, viewpoint changes, and target scale variations, but also from
+complex and dynamic environments involving drastic illumination changes, background clutter, and partial or
+complete target occlusion9,10. As a result, traditional tracking methods often suffer from degraded localization
+accuracy, tracking drift, and even target loss, which severely limits the practical effectiveness of UAV systems in
+real-world scenarios11–13.
+
+
+This Article in Press is shared early to give you faster access to new research. It is citable and carries a permanent DOI.
+The final edited version will replace it automatically.
+
+
+
+
+          Scientific Reports                                                         https://doi.org/10.1038/s41598-026-78993-2
+Article in Press                                                    https://doi.org/10.1038/s41598-026-78993-2
+
+   Among mainstream vision sensors, visible-light cameras provide rich, high-resolution appearance information
+and perform well when illumination conditions are favorable and target features are clearly visible14,15. However,
+under low-light conditions, high-speed motion, or extreme dynamic range, RGB images are prone to motion blur,
+underexposure, and limited temporal resolution, which significantly undermine tracking robustness16. In con-
+trast, event cameras, as bio-inspired vision sensors, asynchronously record pixel-level brightness changes with
+microsecond temporal resolution. This sensing mechanism offers several advantages, including motion-blur-free
+imaging, high dynamic range, and low power consumption17,18. Consequently, event cameras can capture target
+motion variations more effectively and partially compensate for the limitations of RGB cameras in complex sce-
+narios19. Motivated by this complementarity, the fusion of visible-light and event data has become an important
+research direction for improving tracking robustness in challenging UAV scenarios20–22.
+   In terms of tracking algorithms, Siamese networks have become one of the mainstream approaches because
+of their end-to-end learning paradigm and high computational efficiency23,24. Among them, SiamFC25 achieves
+efficient tracking through similarity matching between template and search branches, laying the foundation for
+many subsequent Siamese-network-based trackers. Building on this framework, representative methods such as
+SiamFFN26, SiamDCFF27, SiamRPN28, and SiamMask29 have improved feature interaction, feature aggregation,
+and localization accuracy. Nevertheless, these improvements often come at the cost of increased model complex-
+ity, which may compromise real-time performance on resource-constrained UAV platforms. Recent studies have
+incorporated historical templates and autoregressive temporal label propagation into RGBT tracking30, while
+hierarchical attention has been employed for multilevel feature fusion in thermal infrared tracking31. Alongside
+these advances in temporal information utilization and feature representation, explicit motion-state estimation
+offers a complementary approach to maintaining trajectory consistency under nonlinear maneuvers and uncertain
+observations.
+   In addition to deep learning methods, state estimation algorithms also play an important role in target track-
+ing, among which the Kalman filter (KF) and its variants are among the most widely used32,33. The classical KF
+is applicable only to linear Gaussian systems34, whereas the extended Kalman filter (EKF)35 and the unscented
+Kalman filter (UKF)36,37 are designed for nonlinear scenarios. The EKF handles nonlinearity through Taylor-
+series-based linearization, which is prone to approximation errors38. By contrast, the UKF uses the unscented
+transform to propagate the state distribution through nonlinear functions and generally provides better robustness
+and estimation accuracy in nonlinear systems39,40. Related variants, including the particle filter (PF)41,42, square-
+root Kalman filter (SRKF)43,44, adaptive Kalman filter (AKF)45–47, and cubature Kalman filter (CKF)48,49, have
+also been developed for complex conditions. Nevertheless, traditional Kalman filtering methods remain largely
+model-driven, and their performance depends heavily on accurate system models and predefined noise covari-
+ance matrices. In practical UAV scenarios, process and measurement noise are often time-varying and uncertain,
+making fixed noise settings insufficient for characterizing real observation conditions50. Recently, increasing
+attention has been paid to integrating deep learning with Kalman filtering, for example by learning motion models
+or noise parameters from data51,52. Such integration improves the adaptability of filtering methods under nonlin-
+ear, non-Gaussian, and model-uncertain conditions53,54.
+   Overall, robust UAV target tracking in complex scenarios requires both reliable multimodal observation and
+adaptive temporal state estimation. Although RGB-event fusion can improve observational robustness and Sia-
+mese-network-based trackers provide high computational efficiency, existing methods still have limited ability
+to explicitly model target motion states under nonlinear maneuvers, occlusion, and unstable observations. In
+addition, conventional filtering methods are difficult to optimize jointly with deep feature representations and
+are often inadequate for time-varying uncertainty modeling in real UAV environments. To address these limita-
+tions, we propose SiamDUKF, a Siamese-network-based tracking framework that integrates RGB-event multi-
+modal fusion with a differentiable unscented Kalman filter (Diff-UKF). The proposed framework improves both
+observational robustness and temporal state estimation, enabling more stable target tracking in challenging UAV
+scenarios. The main contributions of this work are summarized as follows:
+
+
+                                                                                                     Scientific Reports
+https://doi.org/10.1038/s41598-026-78993-2                                                                Article in Press
+
+● A dual-branch backbone network based on SiamFC is developed to extract and fuse RGB-event features, in
+  which CBAM is introduced for adaptive cross-modal refinement and enhanced feature discriminability;
+● An adaptive noise covariance estimation and differentiable UKF joint optimization mechanism is proposed, in
+  which a lightweight MLP dynamically predicts the noise covariance based on tracking confidence and motion
+  nonlinearity, thereby enabling end-to-end training and improving tracking stability in nonlinear scenarios;
+● Extensive experiments on the VETD220 dataset and public benchmark datasets suggest that SiamDUKF
+  achieves a competitive balance among accuracy, robustness, and runtime efficiency, indicating its potential
+  practical applicability in UAV tracking scenarios.
+
+
+Methods
+
+Overview
+
+We propose SiamDUKF, a Siamese-network-based tracking framework that integrates RGBE multimodal infor-
+mation with a differentiable unscented Kalman filter (Diff-UKF). The framework follows the template-search
+paradigm of Siamese networks and consists of three components: a multimodal feature extraction and fusion
+module, an adaptive noise covariance estimation module, and a Diff-UKF-based state estimation module, as
+shown in Fig. 1. Specifically, the framework takes RGB images and event voxel grids as inputs, extracts het-
+erogeneous features using a dual-branch backbone with unshared weights, and employs the CBAM module
+for adaptive refinement and fusion of cross-modal features. The correlation matching results derived from the
+fused features are then used to generate an initial response map, from which the target center is estimated using
+a differentiable soft-argmax operation. On this basis, tracking confidence and motion nonlinearity are fed into a
+lightweight multilayer perceptron (MLP) to dynamically predict the noise covariance required by the Diff-UKF.
+The predicted covariance is subsequently used to refine the initial observations and perform temporal smoothing,
+thereby promoting more stable and reliable state estimation during tracking.
+
+
+
+
+Fig. 1 Overall architecture of SiamDUKF. RGB images and event voxel grids are processed by a dual-branch backbone with
+unshared weights, followed by CBAM-based cross-modal feature refinement and fusion. The fused features are correlated to
+obtain an initial estimate of the target center. A lightweight MLP then predicts the noise covariance for the Diff-UKF based
+on tracking confidence and motion nonlinearity, yielding the final tracking result.
+
+Scientific Reports
+Article in Press                                                                       https://doi.org/10.1038/s41598-026-78993-2
+
+Multimodal feature extraction and fusion
+
+To address the heterogeneity between visible-light images and event voxel grids, we design a dual-branch feature
+extraction network with unshared weights and incorporate the Convolutional Block Attention Module (CBAM)
+for adaptive refinement and fusion of heterogeneous features, thereby producing more discriminative representa-
+tions for tracking.
+
+Data preprocessing
+
+To fully exploit the appearance information in RGB images and the motion cues in event voxel grids, both modal-
+ities are used as inputs. Given the substantial differences in numerical range and statistical distribution between
+the two modalities, separate preprocessing is performed to improve training stability and convergence efficiency.
+   For an RGB image sequence 𝐼𝐼 ∈ ℝ3×𝐻𝐻𝐻𝐻𝐻 , standardization is applied to mitigate the influence of illumination
+variations on feature extraction:
+                                                                       𝐼𝐼𝐼𝐼𝐼𝐼𝐼𝐼𝐼𝐼𝐼𝐼 𝐼 𝐼𝐼𝑐𝑐
+                                               𝐼𝐼norm (𝑐𝑐𝑐 𝑐𝑐𝑐 𝑐𝑐𝑐 𝑐
+                                                                               𝜎𝜎𝑐𝑐
+                                                                                                                                 (1)
+
+Here, 𝜇𝜇𝑐𝑐 and 𝜎𝜎𝑐𝑐 denote the mean and standard deviation of channel c, respectively. The variable 𝑐𝑐 ∈ {0, 1, 2} indexes
+the RGB channels, while 𝑥𝑥 ∈ [0, 𝐻𝐻 𝐻 𝐻𝐻 and 𝑦𝑦 ∈ [0, 𝑊𝑊 𝑊 𝑊𝑊 denote spatial coordinates.
+   For the event voxel grid54, 𝐸𝐸 ∈ ℝ5×𝐻𝐻𝐻𝐻𝐻 , sample-wise max normalization is applied to prevent gradient explosion
+caused by variations in data magnitude:
+                                                                          𝐸𝐸𝐸𝐸𝐸𝐸𝐸𝐸𝐸𝐸𝐸𝐸
+                                                𝐸𝐸norm (𝑢𝑢𝑢 𝑢𝑢𝑢 𝑢𝑢𝑢 𝑢
+                                                                        max(𝐸𝐸𝐸 𝐸 𝐸𝐸                                             (2)
+
+Here, 𝜀𝜀 𝜀 𝜀𝜀−6 is a smoothing term introduced to prevent division by zero. After normalization, the event data are
+constrained to the range [0, 1], which helps improve convergence stability during network training.
+
+Dual-branch backbone network design
+
+Given the differences in representation form and statistical characteristics between RGB images and event voxel
+grids, a dual-branch backbone with unshared weights is adopted to learn modality-specific feature representations
+that better reflect their respective physical properties. The RGB branch focuses on extracting texture, shape, and
+appearance information, whereas the event branch emphasizes the modeling of brightness changes and motion
+boundaries. Both branches are built on a lightweight variant of AlexNet55, which adopts a five-layer fully con-
+volutional architecture without fully connected layers. The output stride is set to 8, allowing the network to
+accommodate inputs of different sizes. The RGB branch takes a 3-channel input, whereas the event branch takes
+a 5-channel input. To balance representational capacity and computational efficiency, grouped convolutions are
+introduced in selected layers to reduce computational cost while preserving effective feature extraction capabil-
+ity. Finally, both branches output 256-channel feature maps, providing a unified representation for subsequent
+cross-modal feature fusion.
+
+Multimodal feature fusion network
+
+After obtaining the initial features from the RGB and event branches, we introduce the Convolutional Block
+Attention Module (CBAM)56 to enable adaptive fusion of heterogeneous features. CBAM consists of a channel
+attention (CA) module followed by a spatial attention (SA) module, as shown in Fig. 2. The module first empha-
+sizes informative feature channels through channel attention and then enhances responses in target regions while
+suppressing background interference via spatial attention, thereby improving feature discriminability.
+
+
+                                                                                                                    Scientific Reports
+https://doi.org/10.1038/s41598-026-78993-2                                                                            Article in Press
+
+Fig. 2 The architecture diagram of CBAM. This module is
+serially composed of Channel Attention (CA) and Spatial
+Attention (SA): Input features are first weighted by chan-
+nel attention, then refined by spatial attention, and finally
+output an enhanced feature.
+
+
+
+
+     The channel attention module captures channel-wise information by applying global average pooling and
+global max pooling to the input features. The pooled descriptors are passed through a shared MLP to model non-
+linear inter-channel dependencies and generate channel attention weights, thereby enabling adaptive enhance-
+ment of informative channels. For an input feature map 𝐹𝐹 ∈ ℝ𝐶𝐶𝐶𝐶𝐶𝐶𝐶𝐶 , the channel attention output is denoted as
+𝑀𝑀𝑐𝑐 (𝐹𝐹𝐹:
+
+                                       𝑀𝑀𝑐𝑐 (𝐹𝐹𝐹 𝐹 𝐹𝐹(MLP(AvgPool(𝐹𝐹𝐹𝐹 𝐹 MLP(MaxPool(𝐹𝐹𝐹𝐹)                                       (3)
+Here, 𝜎𝜎𝜎⋅) denotes the sigmoid activation function, and MLP(⋅) represents a two-layer perceptron.
+   Based on the channel-refined features, the spatial attention module further models spatial dependencies. Spe-
+cifically, average pooling and max pooling are performed along the channel dimension, and the resulting descrip-
+tors are processed by a convolution layer to generate a spatial attention map that highlights target regions while
+suppressing background noise. The spatial attention output is given by:
+
+                                         𝑀𝑀𝑠𝑠 (𝐹𝐹𝐹 𝐹 𝐹𝐹(Conv7×7 ([AvgPool(𝐹𝐹𝐹𝐹 MaxPool(𝐹𝐹𝐹𝐹𝐹)                                    (4)
+In the multimodal fusion stage, the visible-light feature 𝐹𝐹𝑟𝑟𝑟𝑟𝑟𝑟 and the event feature 𝐹𝐹𝑒𝑒 are first refined by CBAM,
+yielding the enhanced representations 𝐹𝐹𝑟𝑟𝑟𝑟𝑟𝑟
+                                         CBAM
+                                               and 𝐹𝐹𝑒𝑒CBAM , respectively. Subsequently, channel attention is used to
+learn the fusion weights of the two enhanced features, and the final fused representation 𝐹𝐹 𝑓𝑓𝑓𝑓𝑓𝑓𝑓𝑓𝑓𝑓𝑓𝑓 is obtained
+through weighted summation:
+
+                                      𝐹𝐹 𝑓𝑓𝑓𝑓𝑓𝑓𝑓𝑓𝑓𝑓𝑓𝑓 = 𝑀𝑀𝑐𝑐 (𝐹𝐹𝑟𝑟𝑟𝑟𝑟𝑟
+                                                                 CBAM
+                                                                       ) ⊙ 𝐹𝐹𝑟𝑟𝑟𝑟𝑟𝑟
+                                                                              CBAM
+                                                                                    + 𝑀𝑀𝑐𝑐 (𝐹𝐹𝑒𝑒CBAM ) ⊙ 𝐹𝐹𝑒𝑒CBAM                (5)
+
+The fused features preserve the high-resolution appearance information of the RGB modality and the high-tem-
+poral-resolution motion cues of the event modality, thereby providing more discriminative target representations
+in challenging scenarios such as cluttered backgrounds, low illumination, and rapid motion.
+
+Measurement definition and bounding box generation
+
+In the proposed framework, the Diff-UKF estimates only the target centroid state rather than the full bounding-
+box state. Specifically, the measurement input 𝑍𝑍𝑘𝑘 corresponds to the target centroid estimated from the fused
+response map using a differentiable soft-argmax operation rather than a hard peak-selection operation. Let 𝑆𝑆 𝑘𝑘 (𝑖𝑖𝑖 𝑖𝑖𝑖
+
+
+Scientific Reports
+Article in Press                                                                                           https://doi.org/10.1038/s41598-026-78993-2
+
+denote the response value at spatial location (i, j). The response map is first converted into a normalized spatial
+probability distribution as
+                                                                               exp (𝑆𝑆 𝑘𝑘 (𝑖𝑖𝑖 𝑖𝑖𝑖𝑖𝑖𝑖𝑠𝑠 )
+                                                          𝑝𝑝 𝑘𝑘 (𝑖𝑖𝑖 𝑖𝑖𝑖 𝑖                                    ,
+                                                                             ∑𝑢𝑢𝑢𝑢𝑢 exp (𝑆𝑆 𝑘𝑘 (𝑢𝑢𝑢 𝑢𝑢𝑢𝑢𝑢𝑢𝑠𝑠 )                                              (6)
+
+Here 𝜏𝜏𝑠𝑠 > 0 denotes the temperature parameter controlling the sharpness of the spatial distribution. The target
+centroid is then obtained by computing the expectation of the spatial coordinates:
+
+                                𝑐𝑐 𝑥𝑥̃ = ∑ 𝑥𝑥𝑗𝑗 𝑝𝑝 𝑘𝑘 (𝑖𝑖𝑖 𝑖𝑖𝑖𝑖          𝑖𝑖𝑖𝑦𝑦 = ∑ 𝑦𝑦 𝑖𝑖 𝑝𝑝 𝑘𝑘 (𝑖𝑖𝑖 𝑖𝑖𝑖𝑖     𝑖𝑖𝑘𝑘 = [𝑐𝑐 𝑥𝑥̃   𝑐𝑐 𝑦𝑦̃ ] ,
+                                                                                                                                   𝑇𝑇
+
+                                         𝑖𝑖𝑖𝑖𝑖                                    𝑖𝑖𝑖𝑖𝑖
+                                                                                                                                                            (7)
+
+Here 𝑥𝑥𝑗𝑗 and 𝑦𝑦 𝑖𝑖 denote the spatial coordinates corresponding to location (i, j) in the response map. Since both the
+softmax normalization and the coordinate expectation are differentiable, gradients from the centroid regression
+loss can propagate through 𝑍𝑍𝑘𝑘 and the response map to the preceding multimodal feature extraction and fusion
+modules.
+   The target width and height are not included in the UKF state vector but are instead obtained from the scale
+estimation mechanism of the SiamFC-based matching branch. During inference, multi-scale search is performed
+within the search region, and the scale associated with the highest response is used to determine the target size.
+The final predicted bounding box is then reconstructed by combining the Diff-UKF-refined centroid with the
+width and height estimated by the SiamFC branch. This design allows the UKF to focus on temporal smoothing
+of target motion while preserving the efficiency of the underlying Siamese tracking framework.
+
+Adaptive noise covariance estimation
+
+Conventional UKF methods typically rely on predefined process and measurement noise covariance matrices.
+However, in UAV target tracking, the target motion state and observation reliability often vary over time, mak-
+ing fixed noise parameters inadequate for accurately characterizing system uncertainty. To address this issue, we
+design an adaptive noise covariance estimation module that dynamically predicts the process noise covariance Q
+and measurement noise covariance R based on tracking confidence and motion nonlinearity, thereby improving
+filter adaptability and robustness in complex scenarios.
+
+Tracking confidence estimation
+
+To quantify the reliability of the current observation, we define the ratio between the primary peak and the sec-
+ondary peak of the response map as the tracking confidence metric:
+                                                                                 peakmax (𝑆𝑆 𝑘𝑘 )
+                                                              conf𝑘𝑘 =
+                                                                              peaksubmax (𝑆𝑆 𝑘𝑘 ) + 𝜀𝜀𝑐𝑐
+                                                                                                                                                            (8)
+
+Here, 𝑆𝑆 𝑘𝑘 denotes the response map, while peakmax (𝑆𝑆 𝑘𝑘 ) and peaksubmax (𝑆𝑆 𝑘𝑘 ) denote its primary and secondary peak val-
+ues, respectively. A small positive constant 𝜀𝜀𝑐𝑐 is introduced to prevent numerical instability when the secondary
+peak approaches zero. A substantially higher primary peak than the secondary peak indicates a more discrimi-
+native response map, a more clearly defined target location, and a more reliable observation. Conversely, when
+the primary peak is close to the secondary peak, the response map exhibits greater uncertainty, and the current
+observation is considered less reliable. This metric provides the basis for subsequent adaptive adjustment of the
+measurement noise covariance.
+
+
+
+
+                                                                                                                                               Scientific Reports
+https://doi.org/10.1038/s41598-026-78993-2                                                                      Article in Press
+
+Motion nonlinearity estimation
+
+Observation confidence from the current frame alone is insufficient to fully characterize the target motion state.
+Therefore, the deviation from local linear motion is further estimated from the historical centroid trajectory of
+the target. Specifically, the centroid trajectory over the most recent T frames is represented as {p𝑖𝑖 }𝑇𝑇𝑖𝑖𝑖𝑖 , where
+p𝑖𝑖 = [𝑐𝑐 𝑥𝑥𝑥𝑥𝑥 , 𝑐𝑐 𝑦𝑦𝑦𝑦𝑦 ]𝑇𝑇 . The recent centroid trajectory is approximated by a two-dimensional line using orthogonal least-
+squares fitting. The fitted line is represented in normalized implicit form as n𝑇𝑇 p + 𝑏𝑏 𝑏 𝑏, where n = [𝑛𝑛𝑥𝑥 , 𝑛𝑛𝑦𝑦 ]𝑇𝑇 is a unit
+normal vector satisfying ‖n‖2 = 1. The optimal line parameters are obtained by
+                                                                         𝑇𝑇
+                                                (n∗ , 𝑏𝑏∗ ) = arg min ∑ (n𝑇𝑇 p𝑖𝑖 + 𝑏𝑏) 
+                                                                                                  2
+                                                                                                                               (9)
+                                                            ‖n‖2 =1, 𝑏𝑏 𝑖𝑖𝑖𝑖
+
+
+
+Here, n∗ and 𝑏𝑏∗ denote the estimated unit normal vector and offset of the fitted line, respectively. The solution is
+obtained from the eigendecomposition of the centered trajectory scatter matrix. Specifically, n∗ is the eigenvector
+associated with the smallest eigenvalue, and 𝑏𝑏∗ = −n∗ 𝑇𝑇 p̄ , where p̄ = 𝑇𝑇1 ∑𝑇𝑇𝑖𝑖𝑖𝑖 p𝑖𝑖 denotes the mean centroid over the
+trajectory window.
+   The orthogonal distance from each centroid point to the fitted line is calculated as
+
+                                                         𝑑𝑑𝑖𝑖 = ||n∗ p𝑖𝑖 + 𝑏𝑏∗ ||
+                                                                    𝑇𝑇
+                                                                                                                              (10)
+
+The average trajectory deviation is further mapped to a normalized motion nonlinearity indicator 𝛼𝛼 through a
+learnable scaled sigmoid function:
+
+                                                                  𝑤𝑤 𝛼𝛼 1
+                                                                                𝑇𝑇
+                                                      𝛼𝛼 𝛼 𝛼𝛼 (        ⋅ ∑ 𝑑𝑑𝑖𝑖 )
+                                                                   𝑠𝑠𝛼𝛼 𝑇𝑇
+                                                                                                                              (11)
+                                                                               𝑖𝑖𝑖𝑖
+
+
+Here, 𝑤𝑤𝛼𝛼 and 𝑠𝑠𝛼𝛼 denote the learnable projection weight and normalization factor, respectively, and 𝜎𝜎𝜎⋅) represents
+the sigmoid function. In our implementation, 𝑤𝑤𝛼𝛼 and 𝑠𝑠𝛼𝛼 are initialized to 1 and 50, respectively, and are jointly
+optimized during training. The resulting indicator serves as a lightweight normalized representation of the local
+trajectory deviation and may also be affected by observation noise in the estimated centroid trajectory.
+   In this work, the trajectory window length is set to 𝑇𝑇 𝑇 𝑇, providing a practical trade-off between responsive-
+ness to short-term motion variations and robustness to localization noise. Shorter windows are more sensitive to
+abrupt motion changes, whereas longer windows yield smoother estimates but respond more slowly. Before T
+valid centroid observations are accumulated, the motion nonlinearity indicator is set to zero.
+
+MLP-based noise covariance predictor
+
+To achieve dynamic noise modeling while minimizing additional computational overhead, a lightweight MLP-
+based noise covariance predictor is designed. The predictor takes the tracking confidence conf and the motion
+nonlinearity indicator 𝛼𝛼 as inputs, i.e., [𝛼𝛼𝛼 𝛼𝛼𝛼𝛼𝛼𝛼𝛼𝛼𝛼, and outputs the diagonal entries of the process noise covariance
+Q and the measurement noise covariance R. To balance modeling capacity and computational efficiency, both Q
+and R are formulated as diagonal covariance matrices.
+   Since covariance parameters must remain nonnegative, the raw MLP outputs are first mapped through an
+exponential function and then adaptively adjusted according to motion nonlinearity and tracking confidence as
+follows:
+                                                                                         1
+                                                    𝑅𝑅 𝑅 exp(MLPout1 ) ⋅
+                                                                                     𝑐𝑐𝑐𝑐𝑐𝑐𝑐𝑐                                (12)
+
+                                                       𝑄𝑄 𝑄 exp(MLPout2 ) ⋅ 𝛼𝛼                                               (13)
+
+Scientific Reports
+Article in Press                                                                                          https://doi.org/10.1038/s41598-026-78993-2
+
+Here, MLPout1 and MLPout2 denote the raw outputs of the MLP. As indicated by the above equations, a higher
+tracking confidence conf implies a more reliable current observation, and the corresponding measurement noise
+covariance R should therefore be reduced. Conversely, a larger motion nonlinearity indicator 𝛼𝛼 suggests more
+complex target motion, and the process noise covariance Q should be increased accordingly. In this way, the filter
+can dynamically adjust its noise parameters according to the target motion state and observation quality, thereby
+improving the adaptability and robustness of the UKF in complex scenarios.
+
+Differentiable unscented Kalman filter
+
+The unscented Kalman filter (UKF) employs the unscented transform (UT) to propagate state distributions
+through nonlinear mappings without requiring explicit Jacobian computation, thereby avoiding the first-order
+linearization used in the extended Kalman filter (EKF). However, the conventional UKF is often implemented as
+an independent post-processing module, which makes it difficult to satisfy the demands of adaptive optimization
+in complex dynamic scenarios. To overcome these limitations, we develop a differentiable unscented Kalman
+filter (Diff-UKF) module. The proposed module reformulates the filtering process using differentiable tensor
+operations and incorporates adaptive process and measurement noise covariance estimation, enabling joint opti-
+mization of state estimation and front-end feature learning. This design provides adaptive and stable state estima-
+tion under complex motion and time-varying uncertainty.
+
+System model
+
+Target-centroid motion is modeled using a discrete constant-turn-rate-and-acceleration (CTRA,constant-turn-
+rate-and-acceleration) state-space formulation that accommodates simultaneous changes in motion direction and
+speed. The state-transition and observation equations are defined as:
+                                                                            𝑋𝑋𝑘𝑘 = 𝑓𝑓𝑓𝑓𝑓𝑘𝑘𝑘𝑘 ) + 𝑊𝑊 𝑘𝑘𝑘𝑘 ,
+                                                                            𝑍𝑍𝑘𝑘 = ℎ(𝑋𝑋𝑘𝑘 ) + 𝑉𝑉 𝑘𝑘 ,
+                                                                        {                                                                                  (14)
+
+where the state vector is defined as 𝑋𝑋𝑘𝑘 = [𝑐𝑐 𝑥𝑥𝑥𝑥𝑥 , 𝑐𝑐 𝑦𝑦𝑦𝑦𝑦 , 𝑣𝑣 𝑘𝑘 , 𝑎𝑎𝑘𝑘 , 𝜓𝜓𝑘𝑘 , 𝜔𝜔𝑘𝑘 ]𝑇𝑇 , where (𝑐𝑐 𝑥𝑥𝑥𝑥𝑥 , 𝑐𝑐 𝑦𝑦𝑦𝑦𝑦 ) denotes the target centroid in the
+image plane, 𝑣𝑣 𝑘𝑘 and 𝑎𝑎𝑘𝑘 denote the motion speed and tangential acceleration, respectively, and 𝜓𝜓𝑘𝑘 and 𝜔𝜔𝑘𝑘 denote
+the motion direction and turn rate. The measurement vector is 𝑍𝑍𝑘𝑘 = [𝑐𝑐 𝑥𝑥𝑥𝑥𝑥                          ̃ , 𝑐𝑐 𝑦𝑦𝑦𝑦𝑦
+                                                                                                               ̃ ]𝑇𝑇 , corresponding to the target centroid
+obtained from the response map. Thus, the state and measurement dimensions are 𝑛𝑛 𝑛 𝑛 and 𝑚𝑚 𝑚 𝑚, respectively.
+   For |𝜔𝜔𝑘𝑘𝑘𝑘 | > 𝜖𝜖𝜔𝜔 , let Δ𝜓𝜓𝑘𝑘𝑘𝑘 = 𝜔𝜔𝑘𝑘𝑘𝑘 Δ𝑡𝑡. The nonlinear state-transition function is defined as:
+                                                            𝑣𝑣 𝑘𝑘𝑘𝑘
+                                  𝑐𝑐 𝑥𝑥𝑥𝑥𝑥 = 𝑐𝑐 𝑥𝑥𝑥𝑥𝑥𝑥𝑥 +           [sin(𝜓𝜓𝑘𝑘𝑘𝑘 + Δ𝜓𝜓𝑘𝑘𝑘𝑘 ) − sin 𝜓𝜓𝑘𝑘𝑘𝑘 ]
+                                                            𝜔𝜔𝑘𝑘𝑘𝑘
+                                                   𝑎𝑎𝑘𝑘𝑘𝑘
+                                             +             [Δ𝜓𝜓𝑘𝑘𝑘𝑘 sin(𝜓𝜓𝑘𝑘𝑘𝑘 + Δ𝜓𝜓𝑘𝑘𝑘𝑘 ) + cos(𝜓𝜓𝑘𝑘𝑘𝑘 + Δ𝜓𝜓𝑘𝑘𝑘𝑘 ) − cos 𝜓𝜓𝑘𝑘𝑘𝑘 ] ,
+                                                   𝜔𝜔2𝑘𝑘𝑘𝑘
+                                                            𝑣𝑣
+                                  𝑐𝑐 𝑦𝑦𝑦𝑦𝑦 = 𝑐𝑐 𝑦𝑦𝑦𝑦𝑦𝑦𝑦 + 𝑘𝑘𝑘𝑘 [− cos(𝜓𝜓𝑘𝑘𝑘𝑘 + Δ𝜓𝜓𝑘𝑘𝑘𝑘 ) + cos 𝜓𝜓𝑘𝑘𝑘𝑘 ]
+                                                           𝜔𝜔𝑘𝑘𝑘𝑘
+                                                   𝑎𝑎
+                                              + 𝑘𝑘𝑘𝑘       [−Δ𝜓𝜓𝑘𝑘𝑘𝑘 cos(𝜓𝜓𝑘𝑘𝑘𝑘 + Δ𝜓𝜓𝑘𝑘𝑘𝑘 ) + sin(𝜓𝜓𝑘𝑘𝑘𝑘 + Δ𝜓𝜓𝑘𝑘𝑘𝑘 ) − sin 𝜓𝜓𝑘𝑘𝑘𝑘 ] ,
+                                                                                                                                                           (15)
+                                                   𝜔𝜔2𝑘𝑘𝑘𝑘
+                                        𝑣𝑣 𝑘𝑘 = 𝑣𝑣 𝑘𝑘𝑘𝑘 + 𝑎𝑎𝑘𝑘𝑘𝑘 Δ𝑡𝑡𝑡
+                                        𝑎𝑎𝑘𝑘 = 𝑎𝑎𝑘𝑘𝑘𝑘 ,
+                                        𝜓𝜓𝑘𝑘 = 𝜓𝜓𝑘𝑘𝑘𝑘 + Δ𝜓𝜓𝑘𝑘𝑘𝑘 ,
+                                        𝜔𝜔𝑘𝑘 = 𝜔𝜔𝑘𝑘𝑘𝑘 .
+
+For |𝜔𝜔𝑘𝑘𝑘𝑘 | ≤ 𝜖𝜖𝜔𝜔 , the straight-motion approximation is used to avoid numerical instability:
+
+
+
+
+                                                                                                                                              Scientific Reports
+https://doi.org/10.1038/s41598-026-78993-2                                                                               Article in Press
+                                                                                1
+                                          𝑐𝑐 𝑥𝑥𝑥𝑥𝑥 = 𝑐𝑐 𝑥𝑥𝑥𝑥𝑥𝑥𝑥 + (𝑣𝑣 𝑘𝑘𝑘𝑘 Δ𝑡𝑡 𝑡  𝑎𝑎 Δ𝑡𝑡2 ) cos 𝜓𝜓𝑘𝑘𝑘𝑘 ,
+                                                                                2 𝑘𝑘𝑘𝑘
+                                                                                1
+                                          𝑐𝑐 𝑦𝑦𝑦𝑦𝑦 = 𝑐𝑐 𝑦𝑦𝑦𝑦𝑦𝑦𝑦 + (𝑣𝑣 𝑘𝑘𝑘𝑘 Δ𝑡𝑡 𝑡 𝑎𝑎𝑘𝑘𝑘𝑘 Δ𝑡𝑡 2 ) sin 𝜓𝜓𝑘𝑘𝑘𝑘 ,
+                                                                                2
+                                              𝑣𝑣 𝑘𝑘 = 𝑣𝑣 𝑘𝑘𝑘𝑘 + 𝑎𝑎𝑘𝑘𝑘𝑘 Δ𝑡𝑡𝑡                                                        (16)
+                                              𝑎𝑎𝑘𝑘 = 𝑎𝑎𝑘𝑘𝑘𝑘 ,
+                                             𝜓𝜓𝑘𝑘 = 𝜓𝜓𝑘𝑘𝑘𝑘 + 𝜔𝜔𝑘𝑘𝑘𝑘 Δ𝑡𝑡𝑡
+                                             𝜔𝜔𝑘𝑘 = 𝜔𝜔𝑘𝑘𝑘𝑘 .
+
+Here, Δ𝑡𝑡 denotes the time interval between two consecutive frames, and 𝜖𝜖𝜔𝜔 > 0 is a small threshold used to avoid
+numerical instability when the turn rate approaches zero.
+  Since the visual matching branch provides the target centroid as the measurement, the observation function is
+defined as:
+                                               𝑐𝑐                                 1      0     0    0     0      0
+                                   ℎ(𝑋𝑋𝑘𝑘 ) = [𝑐𝑐 𝑥𝑥𝑥𝑥𝑥 ] = 𝐻𝐻𝐻𝐻𝑘𝑘 ,        𝐻𝐻 𝐻 [0      1     0    0     0      0] .              (17)
+                                                  𝑦𝑦𝑦𝑦𝑦
+
+
+The process noise 𝑊𝑊 𝑘𝑘𝑘𝑘 ∼ 𝒩𝒩𝒩𝒩𝒩 𝒩𝒩 𝑘𝑘𝑘𝑘 ) accounts for deviations between the CTRA model and the actual target
+motion, while the measurement noise 𝑉𝑉 𝑘𝑘 ∼ 𝒩𝒩𝒩𝒩𝒩 𝒩𝒩𝑘𝑘 ) represents the uncertainty of the centroid observation. The
+two noise terms are assumed to be mutually independent and zero-mean Gaussian. The process noise covariance
+𝑄𝑄 𝑘𝑘𝑘𝑘 and measurement noise covariance 𝑅𝑅𝑘𝑘 are dynamically estimated by the MLP-based adaptive noise covari-
+ance predictor according to motion nonlinearity and observation confidence, respectively.
+
+Unscented transform
+
+The unscented transform (UT) is the core component of the Diff-UKF. The fundamental idea of the UT is to
+use a deterministic sampling strategy to generate a set of representative sigma points around the current state
+distribution such that their mean and covariance match those of the original distribution. These sigma points
+are propagated through the corresponding state-transition or observation mapping and subsequently recombined
+to approximate the transformed mean and covariance. For nonlinear mappings, the UT directly propagates the
+sigma points through the nonlinear function without explicit Jacobian evaluation or first-order linearization. In
+the present model, the CTRA state-transition function 𝑓𝑓𝑓⋅) is nonlinear, whereas the centroid observation function
+ℎ(⋅) is linear. A schematic illustration of the UT under a general nonlinear mapping is shown in Fig. 3.
+
+
+
+
+Fig. 3 Comparison diagram of nonlinear transforma-
+tion methods. (a) shows the true statistics of the original
+distribution after nonlinear mapping. (b) presents the
+transformed result obtained by the EKF based on linear
+approximation, which deviates from the true distribution.
+(c) shows the statistics reconstructed by the UT through
+sigma-point propagation and weighted recombination,
+which more closely approximate the true distribution after
+nonlinear transformation.
+
+
+
+
+Scientific Reports
+Article in Press                                                                                          https://doi.org/10.1038/s41598-026-78993-2
+
+  For a general state distribution, 2𝑛𝑛 𝑛 𝑛 differentiable sigma points and their corresponding weights are first
+generated based on the posterior state estimate 𝑋𝑋̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘 and covariance 𝑃𝑃𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘 from the previous time step. The
+procedure is summarized as follows.
+  First, a differentiable symmetrization operation is applied to the covariance matrix to restore covariance sym-
+metry before Cholesky decomposition:
+
+                                                                               𝑃𝑃𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘 + 𝑃𝑃𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘
+                                                                                                𝑇𝑇
+                                                               𝑃𝑃sym =
+                                                                                           2
+                                                                                                                                                  (18)
+
+Next, a differentiable Cholesky decomposition is performed on the symmetrized covariance matrix to obtain a
+lower triangular matrix L, satisfying 𝑃𝑃sym = 𝐿𝐿𝐿𝐿𝑇𝑇 .
+  Finally, a symmetric sampling strategy is used to generate 2𝑛𝑛 𝑛 𝑛 differentiable sigma points:
+
+                                            ⎧ 𝑋𝑋̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘 , √                                         𝑖𝑖 𝑖 𝑖𝑖
+                              𝜒𝜒𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘 =   𝑋𝑋̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘 + √𝑛𝑛 𝑛 𝑛𝑛 𝑛𝑛∶,𝑖𝑖 ,                         𝑖𝑖 𝑖 𝑖𝑖 𝑖𝑖 𝑖 𝑖𝑖𝑖𝑖
+                                (𝑖𝑖𝑖        {
+
+                                            ⎩ 𝑋𝑋̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘 − 𝑛𝑛 𝑛 𝑛𝑛 𝑛𝑛∶,𝑖𝑖𝑖𝑖𝑖 ,                       𝑖𝑖 𝑖𝑖𝑖𝑖 𝑖𝑖𝑖𝑖𝑖 𝑖𝑖 𝑖 𝑖 𝑖𝑖𝑖𝑖
+                                            ⎨                                                                                                     (19)
+                                            {
+
+Here, 𝐿𝐿∶,𝑖𝑖 denotes the i-th column of the lower triangular matrix L.
+  The mean and covariance weights associated with the sigma points follow the standard UKF formulation:
+                                                                    𝜆𝜆
+                                                               { 𝑛𝑛 𝑛 𝑛𝑛 ,                 𝑖𝑖 𝑖 𝑖𝑖
+                                                𝜔𝜔𝑚𝑚 =
+                                                               ⎧
+                                                                       1
+                                                     (𝑖𝑖𝑖
+
+                                                                            ,              𝑖𝑖 𝑖𝑖𝑖𝑖𝑖 𝑖 𝑖𝑖𝑖𝑖𝑖
+                                                                                                                                                  (20)
+                                                               ⎩ 2(𝑛𝑛 𝑛 𝑛𝑛𝑛
+                                                               ⎨
+                                                               {
+
+
+                                                     𝜆𝜆
+                                                          + (1 − 𝛼𝛼UT
+                                                                   2
+                                                                      + 𝛽𝛽) ,                           𝑖𝑖 𝑖 𝑖𝑖
+                                      𝜔𝜔𝑐𝑐 =      𝑛𝑛 𝑛 𝑛𝑛
+                                                ⎧
+                                                        1
+                                        (𝑖𝑖𝑖 {
+                                                             ,                                          𝑖𝑖 𝑖𝑖𝑖𝑖𝑖 𝑖 𝑖𝑖𝑖𝑖𝑖
+                                                                                                                                                  (21)
+                                                ⎩ 2(𝑛𝑛 𝑛 𝑛𝑛𝑛
+                                                ⎨
+                                                {
+
+
+         𝑚𝑚 and 𝜔𝜔 𝑐𝑐 denote the mean and covariance weights, respectively. The parameter 𝜆𝜆 𝜆 𝜆𝜆UT (𝑛𝑛 𝑛 𝑛𝑛𝑛 𝑛 𝑛𝑛 is the
+Here, 𝜔𝜔(𝑖𝑖𝑖       (𝑖𝑖𝑖                                                                           2
+
+
+scaling factor. The parameter 𝛼𝛼UT controls the spread of the sigma points, 𝜅𝜅 adjusts the sampling scale, and 𝛽𝛽 ≥ 0
+is a tuning parameter used to incorporate higher-order prior information.
+
+Diff-UKF algorithm
+
+The Diff-UKF consists of three core stages: state prediction, state correction, and recursive update.
+  First, in the state prediction stage, the sigma points are propagated through the state-transition model to com-
+pute the prior state estimate and covariance:
+
+                                            𝜒𝜒𝑘𝑘𝑘𝑘𝑘𝑘𝑘
+                                              ̄       = 𝑓𝑓 (𝜒𝜒𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘𝑘 ) ,                    𝑖𝑖 𝑖 𝑖𝑖 𝑖𝑖 𝑖𝑖 𝑖 𝑖 𝑖𝑖𝑖
+                                              (𝑖𝑖𝑖                      (𝑖𝑖𝑖
+                                                                                                                                                   (22)
+
+The predicted state mean is then computed from the propagated sigma points and their corresponding mean
+weights:
+                                                                                    2𝑛𝑛
+                                                                𝑋𝑋̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘 = ∑ 𝜔𝜔𝑚𝑚 𝜒𝜒𝑘𝑘𝑘𝑘𝑘𝑘𝑘
+                                                                                      ̄
+                                                                                 (𝑖𝑖𝑖 (𝑖𝑖𝑖
+                                                                                                                                                  (23)
+                                                                                    𝑖𝑖𝑖𝑖
+
+
+The above weighted summation is implemented using differentiable tensor operations, allowing gradients to be
+back-propagated from the predicted mean to the preceding sigma points. Furthermore, the predicted covariance
+is computed by combining differentiable outer-product operations with the process noise covariance 𝑄𝑄 𝑘𝑘𝑘𝑘 :
+                                             2𝑛𝑛
+                                                               − 𝑋𝑋̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘 ) (𝜒𝜒𝑘𝑘𝑘𝑘𝑘𝑘𝑘 − 𝑋𝑋̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘 ) + 𝑄𝑄 𝑘𝑘𝑘𝑘 
+                                                                                                                      𝑇𝑇
+                                 𝑃𝑃𝑘𝑘𝑘𝑘𝑘𝑘𝑘 = ∑ 𝜔𝜔𝑐𝑐 (𝜒𝜒𝑘𝑘𝑘𝑘𝑘𝑘𝑘
+                                                       ̄                         ̄
+                                                        (𝑖𝑖𝑖     (𝑖𝑖𝑖                           (𝑖𝑖𝑖
+                                                                                                                                                   (24)
+                                             𝑖𝑖𝑖𝑖
+
+
+
+
+                                                                                                                                       Scientific Reports
+https://doi.org/10.1038/s41598-026-78993-2                                                                                        Article in Press
+
+To enhance numerical stability, the predicted covariance is further symmetrized and regularized to ensure posi-
+tive definiteness:
+                                                                        1
+                                                  𝑃𝑃𝑘𝑘𝑘𝑘𝑘𝑘𝑘 =             (𝑃𝑃     + 𝑃𝑃𝑘𝑘𝑘𝑘𝑘𝑘𝑘
+                                                                                       𝑇𝑇
+                                                                                              ) + 10−4 𝐼𝐼𝑛𝑛 
+                                                                        2 𝑘𝑘𝑘𝑘𝑘𝑘𝑘
+                                                                                                                                             (25)
+
+Here, 𝐼𝐼𝑛𝑛 denotes the n-dimensional identity matrix, and the small perturbation term is introduced to maintain posi-
+tive definiteness of the covariance matrix.
+   After obtaining the prior state estimate, the algorithm proceeds to the state correction stage.The sigma points
+generated from the prior state 𝑋𝑋̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘 and covariance 𝑃𝑃𝑘𝑘𝑘𝑘𝑘𝑘𝑘 are mapped into the observation space through the
+observation model:
+
+                                      𝑍𝑍𝑘𝑘𝑘𝑘𝑘𝑘𝑘 = ℎ (𝜒𝜒𝑘𝑘𝑘𝑘𝑘𝑘𝑘 ) = 𝐻𝐻𝐻𝐻𝑘𝑘𝑘𝑘𝑘𝑘𝑘 ,                    𝑖𝑖 𝑖 𝑖𝑖 𝑖𝑖 𝑖𝑖 𝑖 𝑖 𝑖𝑖𝑖𝑖
+                                         (𝑖𝑖𝑖                   (𝑖𝑖𝑖                (𝑖𝑖𝑖
+                                                                                                                                             (26)
+
+Based on the observation sigma points and their mean weights, the predicted observation mean is obtained as
+follows:
+                                                                                  2𝑛𝑛
+                                                                  𝑍𝑍̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘 = ∑ 𝜔𝜔𝑚𝑚 𝑍𝑍𝑘𝑘𝑘𝑘𝑘𝑘𝑘 
+                                                                                   (𝑖𝑖𝑖 (𝑖𝑖𝑖
+                                                                                                                                             (27)
+                                                                                  𝑖𝑖𝑖𝑖
+
+
+The observation covariance matrix and the state-observation cross-covariance matrix are then computed as
+follows:
+                                                  2𝑛𝑛
+                                 𝑃𝑃𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍 = ∑ 𝜔𝜔𝑐𝑐 (𝑍𝑍𝑘𝑘𝑘𝑘𝑘𝑘𝑘 − 𝑍𝑍̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘 ) (𝑍𝑍𝑘𝑘𝑘𝑘𝑘𝑘𝑘 − 𝑍𝑍̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘 ) + 𝑅𝑅𝑘𝑘 
+                                                                                                                        𝑇𝑇
+                                                               (𝑖𝑖𝑖      (𝑖𝑖𝑖                      (𝑖𝑖𝑖
+                                                                                                                                             (28)
+                                                  𝑖𝑖𝑖𝑖
+
+
+                                                                      1
+                                            𝑃𝑃𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍 =            (𝑃𝑃          + 𝑃𝑃𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍
+                                                                                          𝑇𝑇
+                                                                                                      ) + 10−5 𝐼𝐼𝑚𝑚 
+                                                                      2 𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍
+                                                                                                                                             (29)
+
+                                                         2𝑛𝑛
+                                    𝑃𝑃𝑋𝑋𝑋𝑋𝑋𝑋𝑋𝑋𝑋𝑋𝑋𝑋 = ∑ 𝜔𝜔𝑐𝑐 (𝜒𝜒𝑘𝑘𝑘𝑘𝑘𝑘𝑘 − 𝑋𝑋̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘 ) (𝑍𝑍𝑘𝑘𝑘𝑘𝑘𝑘𝑘 − 𝑍𝑍̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘 ) 
+                                                                                                                             𝑇𝑇
+                                                         (𝑖𝑖𝑖  (𝑖𝑖𝑖                      (𝑖𝑖𝑖
+                                                                                                                                             (30)
+                                                        𝑖𝑖𝑖𝑖
+
+
+Here, 𝐼𝐼𝑚𝑚 denotes the m-dimensional identity matrix, and the small perturbation term is introduced to prevent sin-
+gularity of the observation covariance matrix and improve numerical stability.
+  On this basis, the Kalman gain is computed as follows:
+
+                                                                  𝐾𝐾𝑘𝑘 = 𝑃𝑃𝑋𝑋𝑋𝑋𝑋𝑋𝑋𝑋𝑋𝑋𝑋𝑋 𝑃𝑃𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍
+                                                                                           −1
+                                                                                                                                            (31)
+
+The current measurement is then used to update the prior state and covariance, yielding the posterior state esti-
+mate and posterior covariance at time step k:
+
+                                                     𝑋𝑋̂𝑘𝑘𝑘𝑘𝑘 = 𝑋𝑋̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘 + 𝐾𝐾𝑘𝑘 (𝑍𝑍𝑘𝑘 − 𝑍𝑍̂𝑘𝑘𝑘𝑘𝑘𝑘𝑘 )                                      (32)
+
+                                                         𝑃𝑃𝑘𝑘𝑘𝑘𝑘 = 𝑃𝑃𝑘𝑘𝑘𝑘𝑘𝑘𝑘 − 𝐾𝐾𝑘𝑘 𝑃𝑃𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍𝑍 𝐾𝐾𝑘𝑘𝑇𝑇                                   (33)
+Finally, the recursive update stage is performed. The posterior state 𝑋𝑋̂𝑘𝑘𝑘𝑘𝑘 and covariance 𝑃𝑃𝑘𝑘𝑘𝑘𝑘 at time step k are used
+as the prior inputs for time step 𝑘𝑘 𝑘 𝑘, and the prediction and correction procedures are repeated recursively over
+subsequent frames. At each time step, the MLP-based noise covariance predictor dynamically updates the process
+noise covariance Q and measurement noise covariance R according to motion nonlinearity and tracking confi-
+dence. The filtering operations are implemented using differentiable tensor operations, enabling the filter-related
+parameters and trainable network components to be jointly optimized during training.
+   The overall procedure of SiamDUKF is summarized in Algorithm 1.
+
+
+Scientific Reports
+Article in Press                                                                                    https://doi.org/10.1038/s41598-026-78993-2
+
+
+
+
+Algorithm 1 Overall Procedure of SiamDUKF.
+
+Loss function
+
+To jointly optimize response-map classification and target-centroid regression accuracy, a trajectory-centroid
+regression loss is introduced, and a hybrid classification-regression objective is formulated as follows:
+
+                                                               𝐿𝐿total = 𝜆𝜆1 𝐿𝐿cls + 𝜆𝜆2 𝐿𝐿reg .                                             (34)
+Here, 𝜆𝜆1 and 𝜆𝜆2 denote the weighting coefficients for the classification loss and regression loss, respectively.
+
+Classification loss
+
+To address the class imbalance between positive and negative samples in the tracking task, a balanced loss is
+adopted to adjust their relative contributions to the overall objective:
+
+                                           1
+                                                𝑁𝑁
+                               𝐿𝐿cls = −      ∑ (𝑤𝑤𝑝𝑝 ⋅ 𝑦𝑦 𝑖𝑖 ⋅ log (𝜎𝜎𝜎𝜎𝜎𝑖𝑖 )) + 𝑤𝑤𝑛𝑛 ⋅ (1 − 𝑦𝑦 𝑖𝑖 ) ⋅ log (1 − 𝜎𝜎𝜎𝜎𝜎𝑖𝑖 ))) .
+                                           𝑁𝑁
+                                                                                                                                              (35)
+                                               𝑖𝑖𝑖𝑖
+
+
+Here, N is the total number of samples, and 𝑦𝑦 𝑖𝑖 ∈ {0, 1} denotes the label of the i-th sample, where 1 and 0 indicate
+positive and negative samples, respectively. 𝜎𝜎𝜎𝜎𝜎𝑖𝑖 ) represents the predicted target classification probability of the
+i-th sample after sigmoid activation. The sample weights are defined as 𝑤𝑤𝑝𝑝 = 1/𝑁𝑁𝑝𝑝 and 𝑤𝑤𝑛𝑛 = 𝛽𝛽𝛽𝛽𝛽𝑛𝑛 , where 𝑁𝑁𝑝𝑝 and 𝑁𝑁𝑛𝑛
+are the numbers of positive and negative samples, respectively, and 𝛽𝛽 is the weighting factor for negative samples.
+
+Trajectory-centroid regression loss
+
+To constrain the deviation between the filtered target-centroid prediction and the ground-truth centroid, the
+Smooth L1 loss is used to construct the regression term. It is defined as follows:
+
+
+
+                                                                                                                                  Scientific Reports
+https://doi.org/10.1038/s41598-026-78993-2                                                               Article in Press
+
+                                                                          𝑥𝑥2 ,       |𝑥𝑥𝑥 ≤ 1,
+                                                                      1
+
+                                           SmoothL1(𝑥𝑥𝑥 𝑥 { 2
+                                                                      |𝑥𝑥𝑥 𝑥 ,        |𝑥𝑥𝑥 𝑥 𝑥𝑥
+                                                                                  1                                  (36)
+                                                                                  2
+
+
+The trajectory-centroid regression loss is formulated as:
+
+                                                          1
+                                                              𝑁𝑁
+                                                𝐿𝐿reg =      ∑ SmoothL1 (𝑐𝑐 𝑖𝑖̂ − 𝑐𝑐 𝑖𝑖 ) .
+                                                          𝑁𝑁
+                                                                                                                      (37)
+                                                             𝑖𝑖𝑖𝑖
+
+
+Here, 𝑐𝑐 𝑖𝑖̂ denotes the Diff-UKF-refined target centroid prediction for the i-th frame, and 𝑐𝑐 𝑖𝑖 is the ground-truth tra-
+jectory centroid of the same frame.
+
+
+Experiments
+
+Dataset
+
+The proposed method is evaluated on VETD220, an RGBE single-object tracking dataset designed for low-alti-
+tude UAV scenarios. The dataset is constructed from real-world data captured using a DAVIS346 event camera
+and contains 220 visible-light/event multimodal sequence pairs with 68,379 valid frames. It covers 15 repre-
+sentative challenge scenarios, including slow and fast target motion, turning, target entry into and exit from the
+field of view, extreme illumination changes, and complex backgrounds. Figure 4 presents several representative
+
+
+Fig. 4 Representative examples from the
+VETD220 dataset. Each example includes a
+visible-light frame (top) and the correspond-
+ing event-stream visualization (bottom).
+
+
+
+
+Scientific Reports
+Article in Press                                                       https://doi.org/10.1038/s41598-026-78993-2
+
+examples from the dataset. Each example is displayed in a two-row layout, with the upper row showing the RGB
+frame and the lower row showing the visualization of the corresponding event stream. These examples cover
+diverse real-world scenes, such as plazas, skies, roads, and buildings, as well as various camera motion condi-
+tions. The target regions are marked by green bounding boxes.
+
+Training and implementation details
+
+To ensure stable multimodal feature learning and effective convergence of the Diff-UKF module, a two-stage
+training strategy is adopted. In the first stage, the RGBE multimodal feature extraction and fusion network is
+trained based on the SiamFC framework using only the classification loss. The resulting pretrained weights are
+then used to initialize the second-stage training. In the second stage, the Diff-UKF and adaptive noise covari-
+ance estimation modules are introduced, and the entire framework is incrementally fine-tuned using the hybrid
+classification-regression objective. To preserve the learned multimodal representations, the Conv1 parameters of
+the dual-branch backbone are frozen, while the remaining backbone layers, fusion module, motion nonlinearity
+estimation module, SiamFC branch, and covariance predictor are jointly optimized.
+   The batch size is set to 8. The first stage is trained for 50 epochs, followed by 20 epochs of incremental fine-
+tuning. SGD is used throughout training with a momentum of 0.95 and a weight decay of 5 × 10−4 . The initial
+learning rate in the first stage is 1 × 10−3 . During the second stage, the pretrained network components are opti-
+mized with a learning rate of 2 × 10−5 , while the MLP-based covariance predictor is trained with a learning rate of
+5 × 10−4 .
+   The soft-argmax temperature 𝜏𝜏𝑠𝑠 is set to 0.1. For the unscented transform, 𝛼𝛼UT , 𝜅𝜅, and 𝛽𝛽 are set to 0.5, 0, and 2,
+respectively. The MLP-based covariance predictor contains two hidden layers with 32 neurons each and ReLU
+activation. Its two output heads predict six process-noise parameters and two measurement-noise parameters for
+constructing 𝑄𝑄 𝑘𝑘𝑘𝑘 ∈ ℝ6×6 and 𝑅𝑅𝑘𝑘 ∈ ℝ2×2 , respectively. The loss weights 𝜆𝜆1 and 𝜆𝜆2 are both set to 1.0.
+
+Evaluation metrics
+
+To comprehensively evaluate the performance of the proposed tracking algorithm, two widely used tracking met-
+rics, namely precision rate (PR) and success rate (SR), are adopted as the primary evaluation criteria. Precision
+rate measures the localization error between the predicted target center and the ground-truth center. A frame is
+regarded as successfully tracked when the center-location error is below a predefined threshold, which is set to
+20 pixels in this work. Success rate is computed based on the intersection over union (IoU) between the predicted
+bounding box and the ground-truth bounding box and is used to assess the overlap quality of the predicted region
+as well as the overall robustness of tracking.
+   In addition to accuracy-related metrics, tracking efficiency is also crucial for real-time applications such as
+UAV systems. FPS is measured during tracking inference, with event voxel construction and other data prepro-
+cessing operations excluded from the timing. All speed tests are conducted on the same experimental platform,
+which is equipped with an Intel Core i5-13600KF processor (14 cores and 20 threads) and an NVIDIA RTX 4090
+GPU.
+
+Comparison with public benchmark methods
+
+To evaluate the effectiveness of the proposed method in complex low-altitude UAV scenarios, we first compare it
+with several representative tracking algorithms on the VETD220 dataset. The compared methods include RGB-
+only trackers, event-only trackers, and RGB+Event multimodal trackers, as summarized in Table 1 and Fig. 5.
+Specifically, the baseline tracker SiamFC achieves SR/PR values of 27.8/65.2 in the event modality, 35.8/55.4 in
+the RGB modality, and 43.7/75.0 in the RGBE multimodal setting. These results indicate that a single modality is
+insufficient to simultaneously capture both appearance and motion information, whereas multimodal fusion can
+
+                                                                                                           Scientific Reports
+https://doi.org/10.1038/s41598-026-78993-2                                                     Article in Press
+
+Table 1 Tracking perfor-        Trackers                         Modality            SR                   PR
+mance on the VETD220            SiamFC25                         RGB                 35.8                 55.4
+dataset. The best results are   MDNet57                          RGB                 40.8                 63.2
+shown in bold.                  KCF58                            RGB                 20.1                 33.9
+                                SiamFC-E25                       Event               27.8                 65.2
+                                MDNet-E57                        Event               18.8                 37.7
+                                KCF-E58                          Event               16.0                 31.7
+                                HDETrack22                       RGB+Event           45.0                 80.5
+                                SiamFC-VE25                      RGB+Event           43.7                 75.0
+                                MDNet-VE57                       RGB+Event           41.6                 70.8
+                                Ours                             RGB+Event           62.2                 83.0
+
+
+
+
+Fig. 5 Precision plot and success plot on the VETD220 dataset.
+
+
+Table 2 Overall tracking        Trackers                          Source            SR                    PR
+performance on FE240Hz          AFNet59                           CVPR23            58.7                  89.0
+dataset. Our method’s           STARKS-EF60                       ICCV21            49.4                  78.2
+results are shown in bold.      TOMP-EF61                         CVPR22            47.7                  76.2
+                                DiMP62                            ICCV19            45.7                  71.2
+                                STARKS60                          ICCV21            44.6                  67.8
+                                TransT63                          CVPR21            44.0                  66.2
+                                TOMP61                            CVPR22            43.2                  67.7
+                                PrDiMP64                          CVPR20            43.0                  69.0
+                                ATOM65                            CVPR19            40.0                  63.1
+                                SiamFC25                          ECCV16            36.9                  58.5
+                                Ours                              -                 57.0                  86.4
+
+
+substantially enhance target representation and thereby improve tracking accuracy and robustness. After incor-
+porating the proposed strategy, the tracking performance improves to 62.2/83.0, outperforming SiamFC-VE,
+MDNet-VE, and HDETrack. This result demonstrates that the proposed collaborative mechanism of multimodal
+feature fusion and differentiable state estimation can more effectively suppress performance degradation caused
+by background interference, tracking drift, and nonlinear motion in complex scenarios.
+   To further validate the effectiveness of the proposed method, additional experiments are conducted on the
+FE240Hz dataset59. Before evaluation, all learnable models are retrained on the official FE240Hz training set
+to ensure a fair comparison. As shown in Table 2, SiamDUKF achieves an SR of 57.0% and a PR of 86.4% on
+FE240Hz, indicating competitive performance on this benchmark.
+
+
+
+
+Scientific Reports
+Article in Press                                                 https://doi.org/10.1038/s41598-026-78993-2
+
+Attribute-based analysis
+
+To further evaluate the robustness of SiamDUKF under different tracking challenges, we conduct an attribute-
+based analysis on the VETD220 dataset according to its official 15 challenge attributes. These attributes cover
+camera motion, target motion, target scale, occlusion, illumination conditions, and background clutter. The SR
+and PR of SiamDUKF are compared with three representative RGB-event trackers, including MDNet-VE, Sia-
+mFC-VE, and HDETrack, under the same attribute-wise evaluation protocol.
+   As shown in Table 3, SiamDUKF achieves the best SR and PR across all 15 challenge attributes. The improve-
+ments are particularly evident under Camera Moving and Fast Motion, where the explicit temporal modeling of
+the CTRA-based Diff-UKF contributes to more stable state estimation under rapid target and platform motion.
+Clear gains are also observed under Partial Occlusion and Illumination Change, indicating that temporal pre-
+diction and RGB-event complementarity help alleviate the influence of degraded or unstable observations. For
+target-scale and background-related challenges, SiamDUKF also maintains favorable performance under Small
+Target, Scale Variation, and Background Clutter. In contrast, Total Occlusion and Low Illumination remain rela-
+tively challenging, although SiamDUKF still outperforms the compared methods.
+   Overall, the attribute-wise results indicate that the proposed framework provides robust performance across
+diverse motion, visibility, illumination, scale, and background conditions on VETD220.
+
+Ablation studies
+
+To quantify the contribution of each core module to overall performance, ablation studies are conducted on the
+VETD220 dataset, complemented by trajectory and error analyses to further validate the effectiveness of the
+proposed design.
+
+Effectiveness of each component
+
+Using the Siamese tracking framework with multimodal channel-level fusion as the baseline (Base), we progres-
+sively incorporate the CBAM-based multimodal attention fusion module, the conventional UKF module, the
+differentiable UKF (Diff-UKF) module, and the adaptive noise covariance estimation (ANCE) module. The SR,
+PR, and FPS of different model combinations are compared, as reported in Table 4.
+   As shown in Table 4, introducing CBAM alone into the baseline improves SR from 43.4 to 47.0 and PR from
+69.7 to 75.0, indicating that the attention mechanism enhances target-related responses in heterogeneous features
+
+
+Table 3 Attribute-wise        Attribute              MDNet-VE        SiamFC-VE        HDETrack         SiamDUKF
+tracking performance on the   Camera Moving          38.8/68.0       41.4/72.6        42.5/77.7        58.8/85.6
+VETD220 dataset (SR/PR).      Camera Stationary      56.8/86.7       56.4/88.2        58.5/89.6        68.7/91.9
+The best results are shown    Fast Motion            35.4/70.7       34.5/68.3        45.4/82.3        61.5/88.7
+in bold.                      Slow Motion            70.0/91.1       68.1/89.6        61.8/85.7        74.1/93.0
+                              Small Target           39.2/71.9       42.3/77.0        41.4/79.7        57.6/84.2
+                              Medium Target          39.4/63.9       40.1/67.2        47.7/80.9        62.4/85.8
+                              Large Target           74.3/92.7       75.0/92.9        61.7/87.0        78.6/95.0
+                              Scale Variation        31.3/70.0       38.7/71.6        52.1/86.3        63.2/89.1
+                              No Occlusion           60.0/89.6       57.4/88.4        52.0/85.9        70.3/92.5
+                              Partial Occlusion      39.1/69.5       43.5/75.1        47.1/83.9        60.7/87.5
+                              Total Occlusion        36.4/56.2       35.4/59.1        34.7/61.8        44.6/68.9
+                              Low Illumination       22.3/37.8       23.4/43.8        21.8/45.1        45.8/70.2
+                              High Illumination      40.9/65.2       46.4/77.2        56.1/86.2        64.9/90.1
+                              Illumination Change    31.2/61.1       34.3/64.5        38.1/71.1        56.6/82.4
+                              Background Clutter     32.9/52.0       38.1/65.1        29.2/57.2        55.7/79.8
+                              Overall                41.6/70.8       43.7/75.0        45.0/80.5        62.2/83.0
+
+                                                                                                  Scientific Reports
+https://doi.org/10.1038/s41598-026-78993-2                                                       Article in Press
+
+Table 4 Ablation experiments on the VETD220 dataset.
+Base                 CBAM       UKF              Diff-UKF          ANCE             SR        PR            FPS
+✓                                                                                   43.4      69.7          96.1
+✓                    ✓                                                              47.0      75.0          87.3
+✓                    ✓          ✓                                                   53.3      77.4          85.2
+✓                    ✓                           ✓                                  57.9      80.1          84.0
+✓                                                ✓                 ✓                58.8      80.9          90.5
+✓                    ✓                           ✓                 ✓                62.2      83.0          82.7
+
+
+
+Table 5 Comparison of differentiable nonlinear filtering methods on the VETD220 dataset.
+Method                                                  SR                           PR                     FPS
+Base + CBAM + Diff-EKF + ANCE                           61.3                         82.2                   84.1
+Base + CBAM + Diff-UKF + ANCE                           62.2                         83.0                   82.7
+
+
+and improves the discriminability of cross-modal representations. When the conventional UKF is further intro-
+duced, SR and PR increase to 53.3 and 77.4, respectively, showing that temporal state estimation can reduce
+short-term localization errors. However, the conventional UKF configuration used in this study employs fixed
+noise covariance matrices, which limits its ability to adapt to time-varying motion and observation uncertainty.
+Replacing the conventional UKF with Diff-UKF further improves performance to 57.9/80.1, suggesting that
+integrating the filtering process into a learnable framework strengthens the interaction between state estimation
+and the front-end network. Further incorporating ANCE yields the best performance, with an SR of 62.2, a PR of
+83.0, and an FPS of 82.7.
+   We further evaluate the respective contributions of CBAM and ANCE under matched filtering configurations.
+Adding CBAM to the Base + Diff-UKF + ANCE configuration improves SR/PR from 58.8/80.9 to 62.2/83.0,
+corresponding to gains of 3.4 and 2.1 percentage points, respectively. Similarly, introducing ANCE into the Base
++ CBAM + Diff-UKF configuration improves SR/PR from 57.9/80.1 to 62.2/83.0, yielding gains of 4.3 and 2.9
+percentage points, respectively. These results indicate that CBAM-based multimodal attention fusion and adap-
+tive covariance estimation provide complementary contributions to feature representation and temporal state
+estimation.
+
+Comparison of differentiable nonlinear filters
+
+To further evaluate the choice of the nonlinear state estimator, we compare Diff-EKF and Diff-UKF under the
+same CTRA state-transition model, observation model, adaptive covariance estimation strategy, network archi-
+tecture, and training configuration.
+   As shown in Table 5, Diff-UKF improves SR and PR from 61.3%/82.2% to 62.2%/83.0%, respectively. This
+modest but consistent improvement suggests that direct sigma-point propagation is better suited to the nonlinear
+CTRA transition adopted in this work than the first-order linearization used by Diff-EKF. Although Diff-UKF
+incurs a small computational overhead due to sigma-point propagation, it still achieves 82.7 FPS. These results
+support the adoption of Diff-UKF by demonstrating a favorable balance between nonlinear state-estimation accu-
+racy and runtime efficiency.
+
+Sensitivity analysis of key hyperparameters
+
+To evaluate the sensitivity of SiamDUKF to the trajectory window length T and soft-argmax temperature 𝜏𝜏𝑠𝑠 , we
+varied one parameter at a time while keeping the remaining settings unchanged. As shown in Table 6, varying T
+from 3 to 7 with 𝜏𝜏𝑠𝑠 = 0.1 yields SR values of 60.9%–62.2% and PR values of 82.0%–83.0%. When 𝑇𝑇 𝑇 𝑇, varying
+𝜏𝜏𝑠𝑠 from 0.05 to 0.2 results in SR values of 60.7%–62.2% and PR values of 81.9%–83.0%. The configuration 𝑇𝑇 𝑇 𝑇
+
+
+
+Scientific Reports
+Article in Press                                                    https://doi.org/10.1038/s41598-026-78993-2
+
+Table 6 Sensitivity analysis   T                      𝝉𝝉𝐬𝐬                       SR (%)                        PR (%)
+of key hyperparameters on      3                      0.1                        60.9                          82.0
+the VETD220 dataset.The        5                      0.1                        62.2                          83.0
+best results are shown in      7                      0.1                        61.5                          82.6
+bold.                          5                      0.05                       61.8                          82.7
+                               5                      0.2                        60.7                          81.9
+
+
+
+
+Fig. 6 Trajectory and error comparison between the baseline algorithm and the proposed SiamDUKF algorithm on nonlinear
+motion sequences.
+
+
+and 𝜏𝜏𝑠𝑠 = 0.1 achieves the highest performance among the evaluated settings, while the relatively small variations
+indicate limited sensitivity to nearby parameter values.
+
+Comparison of motion trajectories and errors
+
+In addition to the quantitative metrics, we further compare the x- and y-direction trajectories and the correspond-
+ing error curves of the baseline SiamFC-VE and SiamDUKF on representative sequences, as shown in Fig. 6, 7,
+and 8. For each sequence, the upper subplot shows the variation of the target-center trajectory in the x and y direc-
+tions, whereas the lower subplot presents the tracking error curve over the same time interval. This visualization
+provides an intuitive comparison of different algorithms in terms of trajectory fitting and error stability.
+   In the nonlinear motion sequence (Fig. 6), the predicted centroid follows the rapid variations in the ground-
+truth trajectory more closely than the baseline, with smaller tracking errors throughout the sequence.
+   In the tracking-drift sequence (Fig. 7), the baseline exhibits obvious bounding-box offset and trajectory drift,
+whereas the proposed method shows reduced drift caused by accumulated errors through the state-smoothing and
+dynamic-correction mechanisms of Diff-UKF. In sequences with short-term target loss or degraded observations
+(Fig. 8), the baseline often fails to maintain continuous and stable tracking, whereas the proposed method better
+preserves trajectory continuity by leveraging multimodal feature complementarity and state prediction. These
+
+                                                                                                      Scientific Reports
+https://doi.org/10.1038/s41598-026-78993-2                                                           Article in Press
+
+
+
+
+Fig. 7 Trajectory and error comparison between the baseline algorithm and the proposed SiamDUKF algorithm on tracking
+drift sequences.
+
+
+
+
+Fig. 8 Trajectory and error comparison between the baseline algorithm and the proposed SiamDUKF algorithm under short-
+term target loss or degraded observations.
+
+
+
+Scientific Reports
+Article in Press                                                    https://doi.org/10.1038/s41598-026-78993-2
+
+
+
+
+Fig. 9 Visual comparison between the proposed algorithm and baseline algorithms on the VETD220 dataset.
+
+
+results further suggest that the advantages of SiamDUKF lie not only in frame-level localization accuracy, but
+also in improved trajectory continuity and stability under complex temporal scenarios.
+
+Qualitative analysis
+
+To visually demonstrate the tracking performance of the proposed method in complex scenarios, we further pres-
+ent qualitative results. Four representative challenging scenarios, namely complex backgrounds, small targets,
+fast motion, and low-light conditions, are selected to compare the proposed method with SiamFC-VE25, MDNet-
+VE55, and HDETrack22, as shown in Fig. 9.
+   In scenarios where the target is visually similar to the background, the baseline methods are more susceptible
+to interference from similar background textures or motion patterns, which may lead to bounding-box offsets
+or even tracking drift. In contrast, the proposed method appears less sensitive to background clutter through
+CBAM-based attention, resulting in more accurate target localization in these examples. In scenarios involving
+small targets and complex backgrounds, the visible information available for the target is inherently limited. By
+enhancing target-feature discriminability through multimodal fusion, the proposed method produces bounding
+boxes that more closely fit the target in these representative cases. In fast-motion scenarios, the baseline meth-
+ods tend to lose the target because they lack explicit motion modeling. By performing temporal smoothing and
+dynamic correction with Diff-UKF, the proposed method helps mitigate tracking instability caused by abrupt
+maneuvers. Under low-light conditions, when the observation quality of the RGB modality deteriorates, the pro-
+posed method remains capable of localizing the target by leveraging complementary motion information from
+the event modality.
+
+Deployment feasibility and real-time analysis
+
+The computational efficiency of SiamDUKF is further evaluated based on the results in Table 4. On the Intel Core
+i5-13600KF and RTX 4090 platform, SiamDUKF achieves 82.7 FPS, compared with 96.1 FPS for the baseline,
+
+                                                                                                      Scientific Reports
+https://doi.org/10.1038/s41598-026-78993-2                                                                                   Article in Press
+
+while improving SR and PR by 18.8 and 13.3 percentage points, respectively. Based on the specified network
+architecture, SiamDUKF is estimated to contain 4.73 million parameters, with approximately 17.38 GMAC per
+frame (34.76 GFLOPs, counting two operations per MAC) for its main convolutional, correlation, and fully
+connected operations under three-scale SiamFC search. The Diff-UKF employs a six-dimensional state with 13
+sigma points, while the covariance predictor consists of two hidden layers with 32 neurons each. These results
+demonstrate a favorable balance between tracking accuracy and computational efficiency on the evaluated desk-
+top platform.
+
+
+Conclusion
+
+This paper proposes SiamDUKF for robust UAV target tracking in challenging scenarios involving nonlinear
+maneuvers, illumination changes, and occlusion. Experimental results on the VETD220 dataset show that the
+proposed method achieves competitive performance in terms of tracking accuracy, robustness, and runtime effi-
+ciency. In particular, the integration of RGB-event multimodal fusion and differentiable state estimation helps
+improve trajectory continuity and reduce tracking drift in complex temporal scenarios. Despite these advan-
+tages, the current Diff-UKF refines only the target centroid, while the bounding-box width and height are esti-
+mated separately through SiamFC multi-scale search, which may limit bounding-box accuracy under abrupt scale
+variations or viewpoint changes. In addition, runtime performance has only been evaluated on a desktop GPU
+platform. Future work will investigate joint temporal estimation of target position and scale, improve tracking
+robustness under long-term occlusion and severe scene changes, and further evaluate deployment performance
+on resource-constrained onboard UAV hardware.
+
+Author contributions Conceptualization, Y.Z., Y.F. and K.Z.; methodology, Y.Z. and J.Q.; software, Y.Z. and J.Q.; valida-
+tion, Y.Z. and Y.F.; formal analysis, P.L.; investigation, Y.L.; resources, Y.Z., Y.F. and K.Z.; writing—original draft prepara-
+tion, Y.Z. and J.Q.; writing—review and editing, Y.Z. Y.F and Y.Z.; visualization, J.Q. and P.L.; supervision Y.Z and Y.F. All
+authors have read and agreed to the published version of the manuscript.
+
+Funding This research received no specific grant from any funding agency in the public, commercial, or not-for-profit
+sectors.
+
+Data availability The datasets used in this study are publicly available. The VETD220 dataset can be accessed at ​h​t​t​p​s​:​/​/​g​i​
+t​h​u​b​.​c​o​m​/​Q​i​u​u​u​J​Y​/​V​E​T​D​2​2​0​, and the FE240Hz dataset is available at https://github.com/Jee-King/AFNet. No new ​d​a​t​a​s​e​
+t​s were generated in this study.
+
+Declarations
+Competing interests The authors declare no competing interests.
+
+Open Access This article is licensed under a Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 Interna-
+tional License, which permits any non-commercial use, sharing, distribution and reproduction in any medium or format, as
+long as you give appropriate credit to the original author(s) and the source, provide a link to the Creative Commons licence,
+and indicate if you modified the licensed material. You do not have permission under this licence to share adapted material
+derived from this article or parts of it. The images or other third party material in this article are included in the article’s Cre-
+ative Commons licence, unless indicated otherwise in a credit line to the material. If material is not included in the article’s
+Creative Commons licence and your intended use is not permitted by statutory regulation or exceeds the permitted use, you
+will need to obtain permission directly from the copyright holder. To view a copy of this licence, visit ​h​t​t​p​:​/​/​c​r​e​a​t​i​v​e​c​o​m​m​o​
+n​s​.​o​r​g​/​l​i​c​e​n​s​e​s​/​b​y​-​n​c​-​n​d​/​4​.​0​/​​​.​ ​​
+
+
+
+
+Scientific Reports
+Article in Press                                                          https://doi.org/10.1038/s41598-026-78993-2
+
+References
+ 1. Xu, W., Sun, H. & Wang, S. SAT: Spectrum-adaptive transformer with spatial awareness for UAV target tracking. Remote
+    Sens. 17, 52 (2025).
+ 2. Du, G., Zhou, P., Yadikar, N., Aysa, A. & Ubul, K. Toward based on concentrated multi-scale linear attention real-time
+    UAV tracking using joint natural language specification. Sci. Rep. 15, 14603 (2025).
+ 3. Yuan, Y., Wu, Y., Zhao, L., Liu, Y. & Pang, Y. End-to-end multiple object tracking in high-resolution optical sensors of
+    drones with transformer models. Sci. Rep. 1425543. (2024).
+ 4. Wang, Y., Xu, T. & Li, J. FocusTrack: A self-adaptive local sampling algorithm for efficient anti-UAV tracking. IEEE
+    Trans. Geosci. Remote Sens. 63, 1–14 (2025).
+ 5. Li, Z. et al. A lightweight UAV target detection algorithm based on improved YOLOv8s. Sci. Rep. 15, 341 (2025).
+ 6. Liang, Y. et al. Uncertainty and diversity-based active learning for UAV tracking. Neurocomputing 639, 130265 (2025).
+ 7. Nishad, D. K., Khalid, S., Prakash, D., Singh, V. K. & Sahani, P. Advanced algorithms for UAV tracking of targets
+    exhibiting start-stop and irregular motion. Sci. Rep. 15, 13698 (2025).
+ 8. Yuan, D., Zhang, H., Liu, Q., Chang, X. & He, Z. Transformer-based RGBT tracking with spatio-temporal information
+    fusion. IEEE Sens. J. 25, 25386–25396 (2025).
+ 9. Yang, Z., Han, B., Chen, W. & Gao, X. TMDiMP: Temporal memory guided discriminative tracker for UAV object
+    tracking. Remote Sens. 14, 6351 (2022).
+10. Huang, Y. et al. UAV complex-scene single-target tracking based on improved re-detection Staple algorithm. Remote
+    Sens. 16, 1768 (2024).
+11. Deng, A. et al. Slight aware enhancement transformer and multiple matching network for real-time UAV tracking. Remote
+    Sens. 15, 2857 (2023).
+12. Wang, Z. et al. Self-prompting tracking: A fast and efficient tracking pipeline for UAV videos. Remote Sens. 16, 748
+    (2024).
+13. Luo, X. et al. Adaptive trajectory correction for underwater object tracking. IEEE Trans. Circuits Syst. Video Technol. 35,
+    8187–8196 (2025).
+14. Zhao, J., Zhang, J., Li, D. & Wang, D. Vision-based anti-UAV detection and tracking. IEEE Trans. Intell. Transp. Syst.
+    23, 25323–25334 (2022).
+15. Wang, Y., Huang, Z., Laganière, R., Zhang, H. & Ding, L. A UAV to UAV tracking benchmark. Knowl.-Based Syst. 261,
+    110197 (2023).
+16. Sun, N. et al. Moving target tracking by unmanned aerial vehicle: A survey and taxonomy. IEEE Trans. Ind. Inform. 20,
+    7056–7068 (2024).
+17. Li, J. & Tian, Y. Recent advances in neuromorphic vision sensors: a survey. Chin. J. Comput. 44, 1258–1286 (2021).
+18. Gallego, G. et al. Event-based vision: A survey. IEEE Trans. Pattern Anal. Mach. Intell. 44, 154–180 (2022).
+19. Zhang, J., Yang, X., Fu, Y., Wei, X. & Yin, B. Object tracking by jointly exploiting frame and event domain. In Proc.
+    IEEE/CVF Int. Conf. Comput. Vis. (ICCV), 13043–13052 (2021).
+20. Wang, X. et al. VisEvent: Reliable object tracking via collaboration of frame and event flows. IEEE Trans. Cybern. 54,
+    1997–2010 (2024).
+21. Fu, Y. et al. Distractor-aware event-based tracking. IEEE Trans. Image Process. 32, 6129–6141 (2023).
+22. Wang, X. Event stream-based visual object tracking: a high-resolution benchmark dataset and a novel baseline. In Proc.
+    IEEE/CVF Conf. Comput. Vis. Pattern Recognit. (CVPR) 19248–19257 (2024).
+23. Kanza, R., Zhao, Y., Huang, Z., Huang, C. & Li, Z. Enhancement: SiamFC tracker algorithm performance based on
+    convolutional hyperparameters optimization and low-pass filter. Mathematics 10, 1527 (2022).
+24. Wang, A., Yang, Z. & Feng, W. SiamRhic: improved cross-correlation and ranking head-based Siamese network for
+    object tracking in remote sensing videos. Remote Sens. 16, 4549 (2024).
+25. Bertinetto, L., Valmadre, J., Henriques, J. F., Vedaldi, A. & Torr, P. H. S. Fully-convolutional Siamese networks for object
+    tracking. In Comput. Vis. – ECCV 2016 Workshops, 850–865 (2016).
+26. Bao, J., Yan, M., Yang, Y. & Chen, K. SiamFFN: Siamese feature fusion network for visual tracking. Electronics 12, 1568
+    (2023).
+27. Lu, J., Wu, N. & Hu, S. SiamDCFF: dynamic cascade feature fusion for vision tracking. Sensors 24, 4545 (2024).
+28. Li, B., Yan, J., Wu, W., Zhu, Z. & Hu, X. High performance visual tracking with Siamese region proposal network. In
+    Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR), 8971–8980 (2018).
+29. Wang, Q., Zhang, L., Bertinetto, L., Hu, W. & Torr, P. H. S. SiamMask: unified one-shot exemplar-based object tracking
+    and segmentation. In Proc. IEEE/CVF Conf. Comput. Vis. Pattern Recognit. (CVPR), 3591–3600 (2019).
+30. Yuan, D., Zhang, H., Li, X., Liu, Q. & He, Z. Temporal information and feature fusion for RGBT tracking. IEEE Sens. J.
+    26, 20496–20507 (2026).
+31. Yuan, D. et al. Hierarchical attention Siamese network for thermal infrared target tracking. IEEE Trans. Instrum. Meas.
+    73, 1–11 (2024).
+
+
+
+                                                                                                               Scientific Reports
+https://doi.org/10.1038/s41598-026-78993-2                                                                        Article in Press
+
+32. Li, Q., Li, R., Ji, K. & Dai, W. Kalman filter and its application. In Proc. 8th Int. Conf. Intell. Netw. Intell. Syst. (ICINIS),
+    74–77 (2015).
+33. Wang, B. et al. Kalman filter and its application in data assimilation. Atmosphere 14, 1319 (2023).
+34. Vidal, D. C. & Nascimento, V. H. Low-complexity and model-free parameter tracking algorithms. In Proc. 57th Asilomar
+    Conf. Signals, Syst. Comput. (ACSSC), 1020–1024 (2023).
+35. Bucy, R. S. & Senne, K. D. Digital synthesis of non-linear filters. Automatica 7, 287–298 (1971).
+36. Sunahara, Y. & Yamashita, K. An approximate method of state estimation for nonlinear dynamical systems with state-
+    dependent noise. J. Basic Eng. 92, 385–393 (1970).
+37. Julier, S. J. & Uhlmann, J. K. A general method for approximating nonlinear transformations of probability distributions.
+    typeTech. Rep., (University of Oxford, Oxford, UK, 1996).
+38. Julier, S. J. & Uhlmann, J. K. Unscented filtering and nonlinear estimation. Proc. IEEE 92, 401–422 (2004).
+39. Luo, Z. & Wen, C. The design method of enhanced unscented Kalman filter considering UT transform truncation error.
+    IEEE Access 13, 135558–135566 (2025).
+40. Hu, X.-F. et al. Comparative study on application of extended Kalman filter and unscented Kalman filter in target tracking.
+    IOP Conf. Ser.: Mater. Sci. Eng. 864, 012055 (2020).
+41. Razavi, H., Amindavar, H. & Aghaeinia, H. Indoor tracking using auxiliary particle filter and deep learning in wireless
+    sensor networks. Ad Hoc Netw. 156, 103441 (2024).
+42. Mao, S., Wang, P., Chen, W. & Guo, L. Weak signal detection algorithm based on particle filtering. Aero Weaponry 32,
+    86–90 (2025).
+43. Basetti, V., Chandel, A. K. & Shiva, C. K. Square-root cubature Kalman filter based power system dynamic state
+    estimation. Sustain. Energy Grids Netw. 31, 100712 (2022).
+44. Zhang, Y. et al. Dual-mode square-root cubature Kalman filter for miniaturized underwater profiler dead reckoning. J.
+    Mar. Sci. Eng. 12, 1146 (2024).
+45. Xu, D., Wang, B., Zhang, L. & Chen, Z. A new adaptive high-degree unscented Kalman filter with unknown process
+    noise. Electronics 11, 1863 (2022).
+46. Bai, Y., Yu, Q. & Ma, Y. An embedded differential evolution approach to adaptive covariance inflation with the ensemble
+    Kalman filter. Int. J. Remote Sens. 45, 8425–8440 (2024).
+47. Sun, M., Davies, M. E., Proudler, I. K. & Hopgood, J. R. Adaptive kernel Kalman filter. IEEE Trans. Signal Process. 71,
+    1–14 (2023).
+48. Singh, H., Mishra, K. V. & Chattopadhyay, A. Inverse cubature and quadrature Kalman filters. IEEE Trans. Aerosp.
+    Electron. Syst. 60, 1–14 (2024).
+49. Wang, Y., Zhang, H., Liu, D. & Du, H. Stochastic stability of the continuous-discrete maximum correntropy cubature
+    Kalman filter. IEEE Trans. Autom. Sci. Eng. 22, 15805–15818 (2025).
+50. Ge, B. et al. Adaptive unscented Kalman filter for target tracking with unknown time-varying noise covariance. Sensors
+    19, 1371 (2019).
+51. Cohen, N. & Klein, I. Adaptive Kalman-informed transformer. Eng. Appl. Artif. Intell. 146, 110221 (2025).
+52. Shen, Y. BlinkTrack: feature tracking over 100 FPS via events and images. Preprint (2024).
+53. Bai, Y. et al. State of the art on state estimation: Kalman filter driven by machine learning. Annu. Rev. Control 56, 100909
+    (2023).
+54. Rebecq, H., Ranftl, R., Koltun, V. & Scaramuzza, D. High speed and high dynamic range video with an event camera.
+    IEEE Trans. Pattern Anal. Mach. Intell. 43, 1964–1980 (2021).
+55. Krizhevsky, A., Sutskever, I. & Hinton, G. E. ImageNet classification with deep convolutional neural networks. Commun.
+    ACM 60, 84–90 (2017).
+56. Woo, S., Park, J., Lee, J.-Y. & Kweon, I. S. CBAM: convolutional block attention module. In Comput. Vis. - ECCV 2018,
+    3–19 (2018).
+57. Nam, H. & Han, B. Learning multi-domain convolutional neural networks for visual tracking. In Proc. IEEE Conf.
+    Comput. Vis. Pattern Recognit. (CVPR), 4293–4302 (2016).
+58. Henriques, J. F., Caseiro, R., Martins, P. & Batista, J. High-speed tracking with kernelized correlation filters. IEEE Trans.
+    Pattern Anal. Mach. Intell. 37, 583–596 (2015).
+59. Zhang, J. Frame event alignment and fusion network for high frame rate tracking. In Proc. 2023 IEEE/CVF Conf.
+    Comput. Vis. Pattern Recognit. (CVPR) 9781–9790 (2023).
+60. Yan, B., Peng, H., Fu, J., Wang, D. & Lu, H. Learning spatio-temporal transformer for visual tracking. In Proc. IEEE/
+    CVF Int. Conf. Comput. Vis. (ICCV), 10448–10457 (2021).
+61. Mayer, C. Transforming model prediction for tracking. In Proc. IEEE/CVF Conf. Comput. Vis. Pattern Recognit. (CVPR)
+    8731–8740 (2022).
+62. Bhat, G., Danelljan, M., Van Gool, L. & Timofte, R. Learning discriminative model prediction for tracking. In Proc.
+    IEEE/CVF Int. Conf. Comput. Vis. (ICCV), 6182–6191 (2019).
+63. Chen, X. Transformer tracking. In Proc. IEEE/CVF Conf. Comput. Vis. Pattern Recognit. (CVPR) 8126–8135 (2021).
+
+
+
+Scientific Reports
+Article in Press                                                       https://doi.org/10.1038/s41598-026-78993-2
+
+64. Danelljan, M., Van Gool, L. & Timofte, R. Probabilistic regression for visual tracking. In Proc. IEEE/CVF Conf. Comput.
+    Vis. Pattern Recognit. (CVPR), 7183–7192 (2020).
+65. Danelljan, M., Bhat, G., Khan, F. S. & Felsberg, M. ATOM: Accurate tracking by overlap maximization. In Proc. IEEE/
+    CVF Conf. Comput. Vis. Pattern Recognit. (CVPR), 4660–4669 (2019).
+
+Publisher's note Springer Nature remains neutral with regard to jurisdictional claims in published maps and institutional
+affiliations.
+
+
+
+Authors and Affiliations
+
+Yasheng Zhang1 · Jiayu Qiu1 · Pengju Li2 · Yao Lu1 · Yuqiang Fang1 · Kaiyuan Zheng1
+
+    Yuqiang Fang
+    fangyuqiang@nudt.edu.cn
+    Kaiyuan Zheng
+    Kaiyuan_Zheng@hgd.edu.cn
+1
+    Space Engineering University, Beijing 101416, China
+2
+    Beijing Institute of Remote Sensing Information, Beijing 100000, China
+
+
+
+
+                                                                                                           Scientific Reports
+

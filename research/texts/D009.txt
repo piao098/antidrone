@@ -1,0 +1,1339 @@
+Deep Learning Based Micro-Drone Detection
+forReliable Counter-Drone Systems Using
+MultipleSensors
+Tinotenda Markandreck Mapara
+ University of Namibia
+Srinu Sesham
+
+
+
+ University of Namibia
+Frans Shafuda
+ University of Namibia
+
+
+
+Research Article
+
+Keywords: Deep learning models, Micro-drones, Multi-modal fusion, Reliable detection, Computational
+e ciency, Counter drone systems
+
+Posted Date: November 13th, 2025
+
+DOI: https://doi.org/10.21203/rs.3.rs-7981707/v1
+
+License:   This work is licensed under a Creative Commons Attribution 4.0 International License.
+Read Full License
+
+Additional Declarations: No competing interests reported.
+Deep Learning Based Micro-Drone Detection for
+Reliable Counter-Drone Systems Using Multiple
+                   Sensors
+
+         Tinotenda Markandreck Mapara1 , Srinu Sesham2*† ,
+                         Frans Shafuda3†
+1*
+     Department of Electrical and Computer Engineering, University of
+                          Namibia, Namibia .
+
+
+     *Corresponding author(s). E-mail(s): ssesham@unam.na;
+Contributing authors: markmapara@gmail.com; fshafuda@unam.na;
+         †
+           These authors contributed equally to this work.
+
+
+                                    Abstract
+Micro-drones are easily attainable due to their affordability and ease of operation.
+However, their malicious use has led to increasing security concerns, necessitating
+the development of reliable counter-drone systems. In the literature, numerous
+deep learning models have been proposed to achieve high detection accuracy
+using image-based approaches. However, these methods tend to be unreliable
+under low-light or dark conditions. Hence, to ensure robust and reliable detection,
+a multimodal approach using both audio and image data is proposed. Datasets
+containing audio and aerial images of drones and non-drones are utilized, and
+data augmentation is applied to increase variability and improve generaliza-
+tion. PANNs-CNN10, YAMNet, and ResNet50 CNN models are explored for
+acoustic detection using micro-drone sounds, while InceptionV3, ResNet50, and
+DenseNet121 are investigated for optical detection using images. The optimal
+models from each category are selected for fusion. The performance of the pro-
+posed method is evaluated using standard metrics such as accuracy, precision,
+recall, F1-score, and ROC curves. Experimental results show that PANNs-CNN10
+is lighweight and achieved near-perfect accuracy (99.8%), while DenseNet121
+achieved 98.9%. The combined probability outputs of these optimal CNN models
+are fed into a logistic regression (meta-classifier) to exploit the complementary
+strengths of both modalities. The fusion model achieved an accuracy of 99.95%,
+representing a slightly higher improvement compared to the individual models.
+The ensemble approach effectively leverages the strengths of acoustic and opti-
+cal modalities, addressing the limitations of standalone techniques and reducing
+
+
+                                         1
+     false alarms to enhance reliability. Overall, this study contributes to the devel-
+     opment of intelligent detection mechanisms that can strengthen counter-drone
+     defense systems.
+
+     Keywords: Deep learning models, Micro-drones, Multi-modal fusion, Reliable
+     detection, Computational efficiency, Counter drone systems
+
+
+
+
+1 Introduction
+Significant security challenges have been observed across different domains as a result
+of the rapid proliferation of micro-drones. Their malicious uses have included smug-
+gling, surveillance, security breaches, and other terrorist activities [1]. Their small
+size, high manoeuvrability, and increasing accessibility make them potential threats,
+necessitating the development of advanced counter-drone systems (CDS) capable
+of real-time detection and classification [2, 3]. CDS usually consist of three main
+components/units, namely, detection, localisation/tracking, and neutralisation [4].
+Continuous efforts to improve the performance of individual CDS units aim to achieve
+a robust and highly reliable system [5]. Drone detection is the first step of the CDS;
+it has a very crucial role that identifies nearby unauthorised drones before further
+steps can be executed [3, 6]. Techniques involving radar and radio frequency-based
+detection methods that have been commonly used often struggle with micro-drones
+due to their low radar cross-section and the ability to operate autonomously without
+emitting identifiable signals, respectively [7]. Techniques that utilise camera sensors
+to capture flying drones and those that employ microphones to record the acoustics
+of flying drones have been individually implemented with varying degrees of success.
+Combining multiple modalities is beneficial because it leverages their complementary
+strengths. When a camera fails to identify a drone at night, a microphone will pick up
+its sound. The use of deep learning-based convolutional neural networks (CNNs) to
+analyse spectrograms and distinguish drones from background noise has been explored
+for successful drone detection [8]. Additionally, the revolution of image-based detection
+and classification through the use of CNN techniques has enabled reliable identification
+of micro-drones in aerial images [9]. As a result, deep-learning approaches that combine
+multiple modalities have gained popularity due to their dynamic nature and effec-
+tiveness. CNN drone detection systems offer high accuracy and robustness in diverse
+environmental conditions. This study investigated CNN architectures for micro-drone
+detection, including PANNs-CNN10, YAMNet, and ResNet50 for acoustic-based detec-
+tion and InceptionV3, ResNet50, and DenseNet121 for optical-based detection. The
+effectiveness of these CNN models depends on their ability to generalise across diverse
+scenarios while maintaining computational efficiency for practical deployment. Using
+decision-level fusion, the results from the best-performing acoustic and optical CNNs
+were fused using a logistic regression meta-classifier. To ensure robust evaluation and
+mitigate overfitting, a 5-fold cross-validation approach is utilised, which systematically
+partitions the data to assess model performance across multiple train-validation splits.
+The acoustic sound dataset contains 54, 000 sound clips equally balanced between the
+
+
+                                             2
+drone and non-drone classes. The optical image dataset, containing a total of 16, 180
+images, is balanced, comprising an equal number of drone and non-drone images,
+ensuring equitable representation of both classes. By fine-tuning these models with tai-
+lored data augmentation, regularisation, and optimisation strategies, their accuracy,
+generalisation, and efficiency are compared. This research contributes to the develop-
+ment of reliable micro-drone detection systems, providing insights into the trade-offs
+between performance and computational demands for real-world applications.
+    The remainder of the paper is structured as follows. Section 2 discusses previous
+work that is related to the research. Section 3 contains the problem statement and
+detailed methodology for the acoustic and optical-based deep learning approaches. The
+simulation results and performance evaluation of the assessed deep learning models
+are presented and discussed in Section 4. Lastly, Section 5 concludes the paper by
+outlining the most important findings.
+
+2 Related Work
+Acoustic drone detection leverages the distinctive spectral signatures of propeller
+harmonics to achieve passive and cost-effective surveillance, often outperforming
+radar-based approaches in urban or low-visibility environments. Convolutional Neural
+Networks (CNNs) dominate this area by interpreting audio spectrograms as two-
+dimensional images. Prominent architectures include PANNs-CNN10, YAMNet, and
+ResNet50, which are often pre-trained on large-scale datasets like AudioSet for transfer
+learning [10].
+    PANNs-CNN10, trained on over two million AudioSet clips encompassing more
+than 500 sound classes, has demonstrated strong generalization across diverse audio
+recognition tasks due to its wavegram-logmel inputs and attention mechanisms [11].
+A more efficient variant, E-PANNs, was developed for edge deployment by pruning
+redundant filters, maintaining high accuracy despite significant model compression
+[12]. Similarly, YAMNet, a lightweight model based on MobileNetV1, enables real-time
+inference on embedded systems. Studies have shown its robustness in drone sound
+detection under varying signal-to-noise ratios (SNR) and at distances up to 500 meters
+[13], while other works successfully employed YAMNet to classify drones using RF
+fingerprint-based mel spectrograms, achieving up to 99.6% accuracy [14].
+    For optical-based detection, CNN architectures such as InceptionV3, ResNet50,
+and DenseNet121 have been extensively investigated. InceptionV3’s multi-scale feature
+extraction makes it suitable for detecting small drones against complex backgrounds
+[15]. It has been employed in diverse domains including flood detection [16], real-
+time drone classification [17], and medical imaging [18]. ResNet50, utilizing residual
+connections to counteract vanishing gradients, has been widely used for robust drone
+recognition under noisy or cluttered environments, demonstrating accuracies exceeding
+85% even at low SNRs [19–21]. Similarly, DenseNet121 enhances feature reuse through
+dense connections, reducing computational load and improving efficiency in limited-
+data scenarios [22–24].
+
+
+
+
+                                           3
+    Recent works have also focused on optimizing CNN architectures for edge deploy-
+ment. Compression techniques such as pruning and knowledge distillation have sig-
+nificantly reduced model sizes while preserving high accuracy—InceptionV3 (96.6%),
+ResNet50 (85.3%), and DenseNet121 (94.0%) after compression [25]. Similar prun-
+ing approaches applied to PANNs have also reduced model complexity for real-time
+applications [12].
+    Despite these advancements, limited drone-specific datasets and the computa-
+tional complexity of deeper networks remain major challenges. Consequently, most
+approaches rely on transfer learning from large-scale datasets such as AudioSet and
+ImageNet. Integrating multimodal inputs—acoustic, optical, and RF—can further
+enhance detection accuracy, providing complementary strengths where individual
+modalities fall short and improving overall system reliability.
+
+3 Problem statement and Methodology
+3.1 Problem statement
+The proposed framework is illustrated in Fig. 1. Drone and non-drone acoustics, as well
+as images, are captured to compile the respective datasets. The acoustic sounds are
+pre-processed accordingly, including resampling, band-pass filtering and audio chunk-
+ing. Furthermore, the spectrograms are extracted and scaled to ensure they are well
+standardised, before augmentation and normalisation are applied. The mel spectro-
+grams are used to train several pretrained acoustic CNN models (eg, PANNs-CNN10).
+Similarly, the image dataset contents are pre-processed, including resizing, annotation,
+and augmentation operations. The data set is divided into training, validation, and
+testing sets. Augmentation techniques are applied to the training set to increase its
+variability. The images can then be used as inputs to train the optical CNN models
+considered (eg, InceptionV3), using a five-fold cross-validation approach. The perfor-
+mance of each model is evaluated, and its hyperparameters are continually adjusted
+until a desirable performance is achieved. The probabilities from the acoustic and
+optical CNN models are fused using a meta-classifier to obtain a final decision. This
+ensemble model can then be used to infer given input acoustic sounds and images to
+predict the presence or absence of a drone.
+    Since the goal is to determine whether a drone is present or absent, given an
+acoustic sound or image, a binary classification approach can be established.
+
+3.2 Methodology
+The ”Stealthknight: Bird vs Drone” dataset obtained from Kaggle will be used to train
+the three different CNN models for optical drone classification [26]. Using a k-fold
+cross-validation technique, the models will be evaluated, and their hyperparameters
+tuned until optimal performance is achieved. For the acoustic drone classification, a
+custom dataset was curated containing samples from two different acoustic datasets.
+The ”saraalemadi/DroneAudioDataset” from GitHub and ”geronimobasso/drone-
+audio-detection-samples” from Hugging Face were used [27, 28].
+
+
+
+                                           4
+Fig. 1 Methodology Block diagram for drone detection using CNN
+
+
+   Experiment Bounds: Let DAcoustic be an equally balanced acoustic sound
+dataset (50% drone, 50% non-drone) with NAcoustic = 54, 000 sounds, where each
+sound xi (for i = 1, 2, . . . , N ) is labeled yi ∈ {0, 1}: binary label (0 = drone, 1 =
+non-drone). The considered models Mi ∈ MAcoustic are:
+
+              MAcoustic = {MPANNs-CNN , MYAMNet , MResNet50-Acoustic },               (1)
+   where each M is a pre-trained audio classifier base model on the AudioSet dataset.
+Training-validation split is 75% training, 25% validation per fold.
+   Let DOptical be an equally balanced image dataset (50% drone, 50% non-drone)
+with NOptical = 16, 180 images, where each image xi (for i = 1, 2, . . . , N ) is labeled
+yi ∈ {0, 1}: binary label (0 = drone, 1 = non-drone). The considered models Mi ∈
+MOptical are:
+
+                MOptical = {MInceptionV3 , MResNet50 , MDenseNet121 },            (2)
+   where each M is a pre-trained image classifier base model on the ImageNet dataset.
+   Training-validation split is 75% training, 25% validation per fold. The hyper-
+parameters observed are batch size (B ), epochs (T ), learning rate (η ), and the
+optimiser.
+
+
+                                            5
+    Data Partitioning (5-Fold Split): Shuffle the dataset D randomly to preserve
+class balance and divide it into five folds {F1 , F2 , . . . , F5 }, where each fold for the
+acoustic dataset is given by FkAcoustic = NAcoustic
+                                                 5    = 10,800 samples, and each fold for
+                        Optical      NOptical
+the optical dataset is Fk        =      5     = 3,236 image samples.
+    Cross Validation Loop (for each k-fold):
+    For each fold k ∈ {1, 2, 3, 4, 5}, the training and validation sets are defined as:
+
+                      (k)
+                                  [
+                   Dtrain =              Fj    (40,500 sounds/12,135 images),
+                                  j̸=k
+
+                            (k)
+                       Dval = Fk              (13,500 sounds/4,045 images).
+
+3.2.1 Acoustic Model Training
+Each Mi ∈ MAcoustic has been configured in such a way that the learning rate is
+not too rapid as to conserve the status of the weights. The initial learning rate of
+each model was set to 0.00001, and it was dynamically adjusted during training while
+monitoring the training metrics. PANNs-CNN10 and YAMNet were pretrained on the
+AudioSet dataset. The underlying layers are fine-tuned to enable optimal performance.
+
+PANNs-CNN10
+The PANN was configured as follows: The mel spectrogram tensor is given by x ∈
+RN M ELS×130×1
+   Let x0 = input spectrogram
+   Convolutional Blocks: For b = 1 to 4:
+
+               zb = Wb ∗ xb−1 + bb (2D convolution with 3 × 3 kernel)
+               ab = ReLU(zb ) = max(0, zb )
+                          ab − µb
+               nb = γ b ⊙         + βb (Batch normalization)
+                             σb
+               xb = MaxPool2×2 (nb )
+
+   Global Feature Extraction:
+                            H X W
+                       1   X
+                g=                 x4 [i, j, :]          (Global average pooling)
+                     H × W i=1 j=1
+
+   Fully Connected Layers:
+
+                     h1 = ReLU(Wd1 · g + bd1 )
+                     h′1 = Dropout(h1 , p = 0.3)
+                     h2 = ReLU(Wd2 · h′1 + bd2 )
+                     h′2 = Dropout(h2 , p = 0.3)
+
+
+                                                     6
+                                                                    1
+                 ŷP C = σ (Wout · h′2 + bout ) where σ (z ) =
+                                                                 1 + e−z
+
+   The loss function is given by Binary Cross Entropy, L(ŷ, y )
+
+YAMNet
+For transfer learning of MY AM N et ∈ MAcoustic pretrained on AudioSet, the custom
+model is configured as follows;
+
+
+         Layer 1 (Dense):
+                      z1 = W1 · x + b1 where W1 ∈ R1024×512 , b1 ∈ R512
+                      a1 = ReLU(z1 ) = max(0, z1 )
+                      a′1 = Dropout(a1 , p = 0.3)
+         Layer 2 (Dense):
+                     z2 = W2 · a′1 + b2 where W2 ∈ R512×128 , b2 ∈ R128
+                     a2 = ReLU(z2 ) = max(0, z2 )
+                     a′2 = Dropout(a2 , p = 0.3)
+           Output Layer:
+                        z3 = W3 · a′2 + b3       where W3 ∈ R128×1 , b3 ∈ R1
+                                            1
+                    ŷY AM = σ (z3 ) =
+                                         1 + e−z3
+
+ResNet50
+For transfer learning of MResN et50 ∈ MAcoustic pretrained on AudioSet, the custom
+model is configured and the base model as follows;
+
+
+Base Model (ResNet50 - Frozen):
+                               f = ResNet50(x) where f ∈ R7×7×2048
+              Feature Extraction:
+                                 g = GlobalAveragePooling2D(f ) where g ∈ R2048
+                                g ′ = Dropout(g, p = 0.3)
+              Classification Head:
+                                z1 = W1 · g ′ + b1 where W1 ∈ R2048×128 , b1 ∈ R128
+                                a1 = ReLU(z1 ) = max(0, z1 )
+                                a′1 = Dropout(a1 , p = 0.3)
+                                 z2 = W2 · a′1 + b2      where W2 ∈ R128×1 , b2 ∈ R1
+                                                      1
+                              ŷRN a = σ (z2 ) =            ,
+                                                   1 + e−z2
+
+                                             7
+   where the trainable classification head is defined as follows;
+
+       W1 ∈ R2048×128 ,      b1 ∈ R128     → 262, 144 + 128 = 262, 272 parameters
+               128×1             1
+       W2 ∈ R          ,   b2 ∈ R      → 128 + 1 = 129 parameters
+
+
+   For each residual block in the base model,
+
+                F (xblock ) = Conv layers with batch norm and ReLU
+                  Output = F (xblock ) + xblock (Residual connection)
+                  Output = ReLU(Output)
+
+3.2.2 Optical Model Training
+Each Mi ∈ MOptical has a similar structure, where the top layers are frozen to preserve
+the updated weights from features learned on ImageNet. The remaining layers are
+fine-tuned to enable optimal performance for the drone detection task. Fig. 1 shows
+the architecture of InceptionV3. The top 200 layers of the InceptionV3 are frozen,
+while the remaining layers are fine-tuned. A custom head is appended that includes a
+global average pooling layer, a dense layer with 128 units, a ReLU activation function,
+with the use of L2 regularisation at a rate of 0.05. A dropout layer at 50% follows
+next, before the output layer of a dense layer that contains 1 unit and the sigmoid
+function, which will determine whether the input image contains ”Drone” or ”Not-
+drone”. The layers that follow the global average pooling layer for the ResNet50 and
+the DenseNet121 model architectures are also configured accordingly in a way that
+achieves maximum performance from each model.
+    Image data pre-processing involves pixel normalisation. xi ranges from 0 to 255,
+therefore,
+                                    xi
+                             x′i =         (for [0, 1] scaling),                         (3)
+                                   255
+image resizing xi given by I × J × 3 (model specific input size), I × J = 299 × 299
+(InceptionV3), I×J = 224×224 (ResNet50 and DenseNet121), as well as augmentation
+to Dtrain , which will be model specific, but will will include operations such as rotation,
+flipping, zooming, and shifting.
+
+InceptionV3
+For transfer learning of MInceptionV 3 ∈ MOptical pre-trained on ImageNet, the top
+200 layers are frozen, then the remaining layers are fine-tuned:
+
+
+                                                         ∂L
+                             Freeze layers ℓ1 to ℓ200 :     = 0,
+                                                        ∂θℓ
+                                    Finetune layers ℓ201 onward.
+
+
+
+
+                                               8
+   The custom head of the InceptionV3 model architecture is configured as follows
+
+         h0 = GlobalAvgPooling2D(MInceptionV3 (x)),
+         h1 = ReLU(W1 h0 + b1 ),        W1 ∈ R2048×128 ,    ∥W1 ∥2 penalized by λ
+         h2 = Dropout(h1 , p),
+        ŷIv = σ (W2 h2 + b2 ),     W2 ∈ R128×1 .
+
+   The learning rate of MInceptionV 3 is initiated to 10−5 . Early stopping and LR
+reduction are applied as follows:
+
+                         Early stopping : patience = 5 on Lval internal ,
+                LR reduction : factor 0.2, patience = 3, ηmin = 10−6 .
+
+ResNet50
+For transfer learning of MResN et50 ∈ MOptical pre-trained on ImageNet, the top 75
+layers are frozen, then the remaining layers are fine-tuned:
+
+                                                        ∂L
+                            Freeze layers ℓ1 to ℓ75 :       = 0,
+                                                        ∂θℓ
+
+                                  Finetune layers ℓ76 onward.
+   The custom head of the ResNet50 model architecture is configured as follows
+
+          h0 = GlobalAvgPooling2D(MResNet50 (x)),
+          h1 = ReLU(W1 h0 + b1 ),        W1 ∈ R2048×128 ,   ∥W1 ∥2 penalized by λ
+          h2 = Dropout(h1 , p),
+       ŷRN o = σ (W2 h2 + b2 ),     W2 ∈ R128×1 .
+
+   The LR of MResN et50 is initiated to 5 × 10−5 . Early stopping and LR reduction
+are applied as follows:
+
+                        Early stopping : patience = 15 on Lval internal ,
+                LR reduction : factor 0.1, patience = 3, ηmin = 10−7 .
+
+DenseNet121
+The top layers in MDenseN et121 ∈ MOptical pre-trained on ImageNet, are frozen, except
+the last 10 layers which are fine-tuned:
+   The custom head of the DenseNet121 model architecture is configured as follows
+
+         h0 = GlobalAvgPooling2D(MDenseNet121 (x)),
+         h1 = ReLU(W1 h0 + b1 ),         W1 ∈ R1024×512 ,   ∥W1 ∥2 penalized by λ
+
+
+
+                                              9
+          h2 = Dropout(h1 , p),
+        ŷDN = σ (W2 h2 + b2 ),      W2 ∈ R128×1 .
+
+   The LR of MDenseN et121 is initiated to 10−5 . Early stopping and LR reduction are
+applied as follows:
+
+                        Early stopping : patience = 10 on Lval internal ,
+                LR reduction : factor 0.5, patience = 5, ηmin = 10−6 .
+
+   L2 regularization is applied to all the models M ∈ M:
+
+                            Lreg = L + λ ∥W1 ∥22 + ∥W2 ∥22 ,
+                                                          
+                                                                                     (4)
+
+where the regularization strength, λ is 5×10−2 for InceptionV3, and 10−2 for ResNet50
+and DenseNet121. Dropout is respectively set to 50%, 50%, and 30% for InceptionV3,
+ResNet50, and DenseNet121.
+   Loss Function: binary cross-entropy is used to optimize each model [29]:
+
+                                      B
+                                  1 X
+                  L(y, ŷ ) = −         [yi log(ŷi ) + (1 − yi ) log(1 − ŷi )] .   (5)
+                                  B i=1
+
+With Adam to update the weights (e.g., W1 , b1 , W2 , b2 ) via:
+
+                                                       ∂L
+                                          θ ←θ−η          .
+                                                       ∂θ
+
+3.2.3 Fusion model
+Multimodal drone detection is achieved by fusing drone probabilities from acoustic
+and optical models using a logistic regression meta-classifier.
+    Let ŷP C ∈ [0, 1], the output of PANNs-CNN10 be the probability of a present drone
+from an audio input, and ŷDN ∈ [0, 1], the output of DenseNet121 be the probability
+of a present drone from an image input.
+    The logit function is given by,
+
+                            z = wPC · ŷP C + wDN · ŷDN + b,
+
+where, wPC and wDN , represent weights trained on previous PANNs-CNN10 and
+DenseNet121 probability data. b is a logistic regression model bias parameter.
+   Then the fused probability of a drone is given by the sigmoid activation,
+
+                                                         1
+                                      p̂ = σ (z ) =           .
+                                                      1 + e−z
+
+
+
+
+                                                 10
+   The final decision will be given by,
+                                          (
+                                              1 if p̂ ≥ 0.5
+                                  ŷ =
+                                              0 otherwise
+
+Performance metrics
+                 (k)
+Predictions on Dval allow to calculate accuracy, precision, recall, F1-Score from the
+decision; ŷi = I(M (xi ) ≥ 0.5),
+
+
+                                    True Positive + True Negative
+                    Accuracy(k) =                       (k)
+                                                                       ,
+                                                     |Dval |
+                                    2 · Precision(k) · Recall(k)
+                          F1(k) =                                  .
+                                     Precision(k) + Recall(k)
+
+   Aggregation of the k-folds is achieved through the computation of the mean and
+standard deviation of accuracy, precision, recall, F1-Score across k folds, where k = 5:
+
+                                         5
+                                  1      X
+                           µM
+                            Acc =       AccM
+                                           k ,
+                                  5
+                                    k=1
+                                  v
+                                  u 5
+                                  u1 X
+                            M
+                           σAcc = t      (AccM      M 2
+                                               k − µAcc ) .
+                                     5
+                                          k=1
+
+
+The Area Under the ROC Curve (AUC) is computed as follows:
+                                    Z 1
+                                          TPR F P R−1 (α) dα,
+                                                         
+                          AUC =
+                                     0
+
+where TPR represents the True Positive Rate and FPR represents the False Positive
+Rate.
+
+4 Simulation Results and Discussions
+4.1 Optical CNN Models
+The image dataset obtained from kaggle contained 20, 925 images of different sce-
+narios of birds and drones with a resolution of 640 × 640 pixels [26]. To establish a
+suitable drone detection process, a binary classification approach was chosen. Due to
+the unequal distribution of dataset classes, an issue of potential bias was be initially
+observed in the trained models, as they tended to correctly classify one class more
+accurately than the other. To remedy this, it was decided to manipulate the dataset
+in such a manner that it was properly balanced, resulting in 50% drone images and
+50% non-drone images. Finally, a dataset totalling 16, 180 images was used. The three
+
+
+                                                11
+CNN models, InceptionV3, ResNet50, and DenseNet121 were evaluated using 5-fold
+cross-validation. The dataset was randomly shuffled and split into 5 equal folds, each
+fold having 4, 045 images while maintaining class balance. A split of 75% training and
+25% validation was maintained per fold.
+    The input data was normalised before data augmentation techniques like rotation,
+width and height shift, shear and zoom range, and horizontal flipping were commonly
+applied to all three models. The degree to which they were applied, however, greatly
+varied between the models. Some models showed a need to use greater augmentation
+than others. Initially, ResNet50 seemed to struggle quite a lot with overfitting relative
+to the other models, so the greatest variation in augmentation was applied to it.
+Additional techniques such as vertical flipping, a wider brightness adjustment range,
+channel shift range and ImageNet normalisation were implemented. A batch size of 32
+images was chosen for InceptionV3 and ResNet50, while DenseNet121 was assigned a
+batch size of 16. As specified by their architectures and to optimise input resolution, the
+input image sizes of ResNet50 and DenseNet121 were set to 224 × 224 × 3 pixels while
+InceptionV3 was set to 299 × 299 × 3 pixels. The stochastic gradient descent optimiser
+was initially used to train the ResNet50 and InceptionV3 models with a learning rate
+of 0.01. However, after several tuning and non-convergence, the Adam optimiser was
+eventually used for these two models. RMSProp was first used on InceptionV3 before
+once again, it was finally decided to shift to Adam. Adam was configured with an
+initial learning rate of 0.00001 before it was tuned further during the process. It showed
+a lot longer training time but gave a much better accuracy for all the models. 50
+epochs were set for the training; however, due to the implemented early stopping call
+backs monitoring the validation loss during training with patience values of 5, 10, 15
+for InceptionV3, DenseNet121, and ResNet50, respectively, training would be stopped
+before the 50 epochs had elapsed, as shown by the learning curves. Early stopping was
+used in tandem with the reduce-learning-rate-on-plateau callback.
+    The outcome of the 5-fold cross validation of InceptionV3, ResNet50, and
+DenseNet121 is shown in Table 1, Table 2, and Table 3, respectively.
+
+                  Table 1 InceptionV3 5-fold cross validation results
+
+                   Fold     Accuracy     Precision     Recall    F1-Score
+                   1          1.000         1.000       1.000      1.000
+                   2          0.999         0.997       0.999      0.998
+                   3          0.997         0.998       0.998      0.999
+                   4          0.999         0.999       0.996      0.996
+                   5          1.000         1.000       0.999      1.000
+                   Mean       1.000         1.000       1.000      1.000
+
+
+
+
+    The t-SNE plots and silhouette scores in Fig. 2 provide a comparative analysis of
+the feature extraction capabilities of three fine-tuned CNN models for drone detec-
+tion. The InceptionV3 plot shows two distinct, well-separated clusters. The clusters of
+ResNet50 are less distinct compared to InceptionV3, with noticeable overlap between
+
+
+                                              12
+                   Table 2 ResNet50 5-fold cross validation results
+
+                     Fold    Accuracy      Precision     Recall    F1-Score
+                     1          0.959         0.900       0.998       0.938
+                     2          0.943         0.899       0.999       0.919
+                     3          0.925         0.893       0.996       0.927
+                     4          0.911         0.892       0.996       0.944
+                     5          0.938         0.888       0.997       0.961
+                     Mean       0.935         0.894       0.997       0.938
+
+
+
+
+                   Table 3 DenseNet121 5-fold cross validation results
+
+                     Fold    Accuracy      Precision     Recall    F1-Score
+                     1          0.959         0.989       0.999       0.998
+                     2          0.943         0.986       0.998       0.999
+                     3          0.925         0.984       0.997       0.999
+                     4          0.911         0.982       0.997       0.997
+                     5          0.938         0.981       0.995       0.961
+                     Mean       0.989         0.984       0.997       0.991
+
+
+
+
+drone (blue) and non-drone (red) points. Additionally, the DenseNet121 plot shows
+multiple scattered clusters for both classes, with significant overlap between drone
+and non-drone points. Finally, the high silhouette score of InceptionV3 (0.804) shows
+excellent class separability in the feature space compared to the other two, 0.383 for
+ResNet50 and 0.720 for DenseNet121. These results suggest that InceptionV3 feature
+extraction is the most effective for distinguishing drones from non-drones, likely due
+to its multi-scale feature extraction capabilities.
+
+
+
+
+Fig. 2 t-SNE plots for showing separation of extracted optical features
+
+
+   Fig. 3 displays grad-CAM heatmaps about the feature extraction capabilities of
+the CNN models. InceptionV3 shows the best feature extraction, with precise focus on
+
+
+                                               13
+drones and broader but less precise focus on non-drones. DenseNet121 shows moderate
+to good feature extraction, with better localisation than ResNet50 for both classes.
+ResNet50 lags in effectively localising and extracting class-specific features.
+
+
+
+
+Fig. 3 Feature extraction Grad-CAM heatmaps for the optical CNN models
+
+
+    Fig. 4 displays the training and validation accuracy of the InceptionV3 (blue),
+ResNet50 (green) and DenseNet121 (red) neural network models over 40 epochs. The
+training accuracy vs epochs graph shows that all three models start with a training
+accuracy just below 88% and quickly improve within the first 5–10 epochs. Around
+epoch 10, InceptionV3 reaches near-perfect training accuracy, faster than ResNet50
+and DenseNet121. The shorter curve indicates the action of the early stopping call-
+back function caused by a plateau in the validation accuracy of InceptionV3. By
+
+
+                                           14
+epoch 20, ResNet50 and DenseNet121 have stabilised to around 99% with ResNet50
+showing a slight edge. By around epoch 25, the early stopping callback for ResNet50
+has stopped the training. DenseNet121 continues to stabilise until it converges and is
+also eventually stopped around epoch 40. The slower convergence and early fluctua-
+tions of the ResNet50 and DenseNet121 curves can be attributed to their struggling
+to generalise on the training data. This is, however, insignificant as all three models
+still reach a similar endpoint. The validation accuracy vs epochs graph shows that
+InceptionV3 (blue) and DenseNet121 (red) consistently outperform ResNet50 (green)
+in terms of validation accuracy. They both exhibit smooth and stable curves in con-
+trast to ResNet50, shown by the significant fluctuations, especially within the first 17
+epochs. It eventually stabilises around epoch 20, before its validation and training are
+eventually stopped by epoch 24. The fluctuations shown by ResNet50 suggest insta-
+bility in its generalisation to the validation set. The final validation accuracy value
+of 93.5% versus its training accuracy of 99.6% suggests major overfitting. This gap is
+significant compared to the 99.9% training vs 98.6% validation for InceptionV3, and
+99.8% training vs 98.9% validation for DenseNet121, which show high stability and
+less overfitting. The struggles to generalise and the poor performance of ResNet50
+could be put down to how the model training implementation may need to be opti-
+mised further, regardless of the extensive augmentation, regularisation, learning rate
+and optimiser configuration. InceptionV3 and DenseNet121 are the top performers
+in terms of both training and validation accuracy. They learn quickly, achieve high
+accuracy, and generalise well on the training set.
+
+
+
+
+Fig. 4 Training and Validation Accuracy vs Epoch Curves for the optical CNN models
+
+
+   The graphs in Fig. 5 display the training and validation loss of the three neural
+network models over 40 epochs. The training loss vs epochs graph shows that the
+three models start with a relatively high training loss before showing a rapid decrease
+
+
+
+                                             15
+in training loss within the first 10 epochs. By epoch 10, the training loss for Incep-
+tionV3 (blue) and ResNet50 (green) has dropped significantly to values below 1.0,
+while DenseNet121 (red) shows a more constant and steady decrease before finally
+dropping to below 1.0 after 40 epochs. Similar to the training loss, the validation loss
+vs epochs graph shows the validation loss starts high. InceptionV3 and DenseNet121
+show a steady decline in validation loss over the first 10–15 epochs. By epoch 11,
+InceptionV3 has stabilised to 0.01, and its validation has stopped. DenseNet121 has
+stabilised after 40 epochs, with a validation loss value of 0.05. The validation loss value
+of ResNet50 is much more erratic, with significant fluctuations, especially within the
+first 17 epochs. By epoch 40, its value has dropped to 0.255 and remains higher and
+less stable compared to the other two models.
+
+
+
+
+Fig. 5 Training and Validation Loss vs Epoch Curves for the optical CNN models
+
+
+    DenseNet121 and InceptionV3, which had high and stable validation accuracy
+(between 98% and 99%), also show low and stable validation loss. This confirms that
+these models generalise well. ResNet50, showing lower and more fluctuating valida-
+tion accuracy (between 86% - 0.94%), shows a higher and more unstable validation
+loss. This indicates that ResNet50 struggles to generalise consistently, likely due to
+overfitting or sensitivity to the validation data.
+    Fig. 6 shows confusion matrices for InceptionV3 (blue) and ResNet50 (green).
+InceptionV3 achieves near-perfect performance on the test set with 2023 true positives
+(TP) and 2, 022 true negatives (TN). The only misclassification are represented by
+the 1 false positive (FP) and no false negative (FN). InceptionV3 handles both classes
+equally well, with no bias toward either class. InceptionV3 performs exceptionally
+well on the test set, achieving 100% accuracy, which aligns with its training and
+validation graphs. ResNet50 correctly classifies 3, 769 images (TP = 2, 005, TN =
+17, 64). It misclassifies 259 ”Not-Drone” samples as ”Drone” (FP = 259). Additionally,
+18 ”Drone” samples are misclassified as ”Not-Drone” (FN = 18). This imbalance in
+
+
+                                             16
+the misclassifications suggests a slight bias toward predicting drone, as the model is
+more likely to predict drone even when the true label is ”Not-Drone”.
+    The overall accuracy of ResNet50, 93.5%, is good but significantly lower than the
+100% for InceptionV3. ResNet50 has a high recall for the drone class (99.1%), meaning
+it correctly identifies nearly all drone image samples, but its precision for drone is lower
+(88.3%) due to the 259 FP. For the Not-Drone class, the model has high precision
+(99.0%) but lower recall (86.9%), indicating that it misses some Not-Drone samples
+by predicting them as Drone.
+
+
+
+
+Fig. 6 Confusion matrix of InceptionV3 (blue) and ResNet50 (green) optical models
+
+
+    The confusion matrix of DenseNet121 is shown in Fig. 7. DenseNet121 correctly
+classifies 4026 samples (TP = 2021, TN = 2005). In terms of misclassifications, more
+false positives (18) than false negatives (2), indicate a slight bias toward predicting
+Drone. This model is more likely to incorrectly label a ”Not-Drone” sample as ”Drone”
+than the reverse. However, the number of misclassifications is small compared to the
+total samples, suggesting that this bias is minor. DenseNet121 performs extremely
+well, achieving 99.8% accuracy with only 20 misclassifications out of 4046 samples. The
+model has a high recall for the ”Drone” class (99.9%), meaning it correctly identifies
+nearly all drone samples, and a high precision for ”Not-Drone” (99.9%), meaning it
+rarely misclassifies a drone as ”Not-Drone”. The slight bias toward predicting ”Drone”
+is minimal and does not significantly impact overall performance. The performance
+seen in the confusion matrices aligns with the training and validation graphs.
+    Fig. 8 shows the receiver operating characteristics of InceptionV3, ResNet50, and
+DenseNet121. All three models have an AUC of 1.00, indicating perfect or near-perfect
+classification performance across all thresholds. The ROC curves for all three models
+hug the top-left corner of the graph, which is ideal, they achieve a TPR of 1.0 (per-
+fect recall) while maintaining an FPR of 0.0 (no false positives) for most thresholds.
+This suggests that the models can perfectly separate the ”Drone” and ”Not-Drone”
+classes on this test set. An AUC of 1.00 for all models indicates that, across all pos-
+sible classification thresholds, the models can perfectly or near-perfectly distinguish
+between ”Drone” and ”Not-Drone.” However, the confusion matrices reveal differ-
+ences in performance at the default threshold (set to 0.5 probability); InceptionV3
+achieves perfect classification (0 errors), DenseNet121 achieves near-perfect (37 errors),
+
+
+
+                                              17
+Fig. 7 Confusion matrix of DenseNet121 optical model
+
+
+ResNet50 exhibited more errors (284 errors). The AUC of 1.00 suggests that by adjust-
+ing the classification threshold, all models can achieve perfect separation, but at the
+default threshold, ResNet50 performs worse than the others.
+
+
+
+
+Fig. 8 ROC curves of the CNN models
+
+
+    Table 4 compares InceptionV3, ResNet50, and DenseNet121 on a ”Drone” vs. ”Not-
+Drone” classification task. InceptionV3 achieves perfect scores (1.00) across precision,
+recall, F1-score, and accuracy for both classes. DenseNet121 is nearly perfect with 0.99
+accuracy, showing minor errors. ResNet50 lags at 0.93 accuracy, with lower precision
+for ”Drone” (0.89) and recall for ”Not-Drone” (0.87).
+    The computational efficiency and resource usage of the three optical CNN models
+is shown in Table 5. The metrics include the number of parameters, GPU RAM usage,
+latency, frames per second (FPS), and average epoch time. Firstly, DenseNet121 shows
+the fewest parameters (7.6 M), making it the most parameter-efficient model. This is
+due to its dense connectivity, where each layer reuses features from all previous layers,
+
+
+                                            18
+          Table 4 Classification Metrics for the Optical CNN Models
+
+           Metric      Class        InceptionV3      ResNet50      DenseNet121
+                       Not-Drone         1.00           0.989           0.997
+           Precision
+                       Drone             1.00           0.885           0.983
+                       Not-Drone         1.00           0.878           0.981
+           Recall
+                       Drone             1.00           0.991           0.996
+                       Not-Drone         1.00           0.934           0.989
+           F1-Score
+                       Drone             1.00           0.942           0.987
+           Accuracy                      1.00           0.934           0.987
+
+
+
+
+reducing the need for additional parameters. InceptionV3 (22.1 M) and ResNet50 (23.9
+M) have similar parameter counts, with ResNet50 having slightly more because of
+its architecture’s deeper structure. Secondly, DenseNet121 uses the least GPU RAM
+(2900–3300 MB), making it the most memory-efficient model. This aligns with its lower
+parameter count and dense connectivity, which reduces memory overhead by reusing
+features. InceptionV3 on the other hand uses the most GPU RAM (5200–5600 MB),
+likely due to its complex inception modules that process features at multiple scales.
+Thirdly, ResNet50 achieves the highest FPS (340–420 images/s), meaning it processes
+the most images per second. This aligns with its moderate latency and suggests that
+its architecture is optimized for throughput. Lastly, DenseNet121 has the shortest
+average epoch time (45–60 s), meaning it trains the fastest per epoch. This aligns with
+its low parameter count and low latency. ResNet50 has a moderate epoch time (55–70
+s), faster than InceptionV3.
+
+           Table 5 Resource Usage of the Optical-based CNN Models
+
+            Metric                 InceptionV3      ResNet50      DenseNet121
+            Parameters (M)              22.1            23.9            7.6
+            GPU RAM (MB)             5200–5600       4600–5000       2900–3300
+            Latency (ms/batch)        110–130          75–95           60–80
+            FPS (Images/s)            240–300         340–420         200–260
+            Avg Epoch Time (s)         80–95           55–70           45–60
+
+           *Average training time per epoch for 4046 images (2023 drone + 2023 non-
+           drone)
+
+
+
+
+4.2 Acoustic CNN Models
+A custom dataset was curated by merging samples from two different acoustic
+datasets (”DroneAudioDataset” from GitHub and ”drone-audio-detection-samples”
+from Hugging Face). The combination of two datasets was performed to introduce
+
+
+                                               19
+a larger dataset that contains variability. The ”DroneAudioDataset” dataset con-
+tains a total of 11, 704 drone and non-drone samples [27]. On the other hand,
+the ”drone-audio-detection-samples” contains 180, 320 drone and non-drone samples
+[28]. While considering all the drone clips from the DroneAudioDataset, an addi-
+tional 25, 668 drone audio clips were sampled from the drone-audio-detection-samples
+dataset. For the non-drone class, all 10, 372 clips from the DroneAudioDataset dataset
+were included, while an additional 16, 628 extra clips were taken from the drone-
+audio-detection-samples dataset. In total, the audio dataset used in this experiment
+contained 54, 000 total samples balanced between the drone and non-drone classes.
+Only audio clips with a length of 1 − 1.5 seconds were sampled. The three CNN
+models, PANNs-CNN10, YAMNet, and ResNet50, were evaluated using 5-fold cross-
+validation. The dataset was randomly shuffled and split into 5 equal folds, each fold
+having 13, 500 acoustic clips while maintaining class balance. A split of 75% training
+and 25% validation was maintained per fold.
+    The audio pre-processing pipeline begins with standardising to a consistent 16kHz
+sample rate and combining audio channels to mono format. For noise-sensitive drone
+detection, spectral noise reduction and band-pass filtering were applied to enhance
+the characteristic harmonic signatures of drone motors while suppressing environmen-
+tal noise. For mel spectrogram extraction, Short-Time Fourier Transform were used
+to convert audio frames to frequency domains, followed by a mel-scale transformation
+that warps frequencies to match human auditory perception using 64-128 mel bands.
+Logarithmic compression (decibel scaling) was done to improve contrast by making
+subtle drone harmonics more visible. The resulting mel spectrograms serve as 2D
+inputs: for PANNs-CNN10, they were fed directly as single-channel images; for YAM-
+Net, pre-computed 1024-dimensional embeddings were extracted; and for ResNet50,
+spectrograms were converted to three-channel RGB-like images, resized to 224×224
+pixels. Some spectrograms from the dataset are shown in Fig. 9.
+
+
+
+
+Fig. 9 Mel spectrograms showing features of drones and non-drones from the dataset
+
+
+
+
+                                              20
+     While leveraging transfer learning, PANNs-CNN10 was trained, updating its pre-
+trained audio pattern recognition weights, using gradual unfreezing strategies where
+lower convolutional layers were initially kept frozen initially while upper layers were
+fine-tuned on the mel spectrograms. Because it is a pretrained model, YAMNet was
+used for feature extraction, discarding the fully connected layers. Then, custom con-
+volutional layers were added and finetuned for maximum enhancement of the drone
+sound dataset. Pre-computed 1, 024-dimensional embeddings of the mel spectrograms
+were fed into the system. The training procedure was quite quick, requiring fewer
+resources, but resulted in a model that did not perform as good as PANNs-CNN10,
+indicating the need for further finetuning. ResNet50 leverages computer vision trans-
+fer learning, using frozen convolutional base layers as feature extractors while training
+only the custom classification head on spectrogram inputs. This procedure required a
+little bit more resource allocation also required significantly more training time than
+the other two models, but produced steady results. Adam optimiser was used for all
+three models and was configured with an initial learning rate of 0.0001 before it was
+further tuned during the process according to the requirements of each model using
+learning rate scheduling. All the models had a standard epoch number of 40, but
+due to the implemented early stopping callbacks, training of the PANNs-CNN10 and
+YAMNet models was terminated before the epochs elapsed.
+     The 5-fold cross-validation training of PANNs-CNN10, YAMNet, and ResNet50
+yielded the following results displayed in Tables 6, 7, and 8, for the three models,
+respectively.
+
+                 Table 6 PANNs-CNN10 5-fold cross-validation results
+
+                   Fold   Accuracy     Precision    Recall    F1-Score
+                   1         0.970        0.996      0.987        0.987
+                   2         0.985        0.995      0.988        0.988
+                   3         0.995        0.997      0.989        0.989
+                   4         1.000        0.999      0.990        0.990
+                   5         0.995        0.998      0.991        0.991
+                   Mean      0.989        0.997      0.989        0.989
+
+
+
+
+                 Table 7 YAMNet 5-fold cross-validation results
+
+                   Fold   Accuracy     Precision    Recall    F1-Score
+                   1         0.908        0.925      0.858        0.891
+                   2         0.903        0.928      0.850        0.887
+                   3         0.925        0.926      0.860        0.885
+                   4         0.907        0.924      0.852        0.886
+                   5         0.902        0.927      0.860        0.889
+                   Mean      0.905        0.926      0.856        0.889
+
+
+
+
+                                            21
+                  Table 8 ResNet Audio 5-fold cross-validation results
+
+                   Fold    Accuracy      Precision    Recall    F1-Score
+                   1          0.898         0.890      0.999       0.990
+                   2          0.896         0.888      0.998       0.992
+                   3          0.894         0.887      0.997       0.991
+                   4          0.895         0.890      0.997       0.992
+                   5          0.897         0.885      0.995       0.990
+                   Mean       0.896         0.889      0.907       0.991
+
+
+
+
+    Fig. 10 displays the training accuracy vs epochs and the validation accuracy vs
+epochs curves of PANNs-CNN10, YAMNet, and ResNet50. It can be observed that
+across the 40 training epochs, PANNs-CNN10 (blue) exhibits the fastest convergence
+and highest performance starting at around 0.975 training accuracy. It suffers sig-
+nificant mid-training instability, shown by the spikes at around epochs 11 and 16,
+before recovering and reaching near-perfect training accuracy ( 0.995-1.0) by epoch
+19. The validation accuracy converges well to near 100% apart from the observed fluc-
+tuations as well. YAMNet (green) begins strong (around 0.975) and similarly reaches
+near-perfect training accuracy with only a few minor fluctuations as it stabilises to
+around 0.995. Its validation accuracy shows a stable overall trend, but lags quite a
+bit, indicating slight overfitting. In contrast, ResNet50 Audio (red) shows the slowest
+but most consistent learning, starting lowest ( 0.880) and steadily climbing to 0.925
+in both training and validation by epoch 40, with minimal divergence between curves,
+indicating better generalisation but lower overall capacity compared to the others.
+
+
+
+
+Fig. 10 Training and Validation Accuracy vs Epoch Curves for the acoustic CNN models
+
+
+   Fig. 11 shows how the training loss vs epochs and validation loss vs epochs of
+the 3 audio CNN classifiers compare. Over the 40 epochs, PANNs-CNN10 (blue) once
+
+
+                                             22
+again shows the fastest and most decisive training loss decline, starting at around 0.1
+and dropping sharply to near-zero by epoch 4, but exhibits a few minor spikes around
+epochs 10 and 17 (aligning with its validation instability). Its validation loss follows a
+similar pattern as well. Overall, PANNs-CNN10 indicates rapid and effective optimisa-
+tion on the training set, regardless of the observed temporary gradient or batch-related
+disruptions. YAMNet (green) follows a similar early trajectory, decreasing from around
+0.15 to below 0.05 by epoch 10 without any major fluctuations or spikes; it follows a
+smooth descent to near-zero. Its validation loss graph does not converge to near-zero
+but rather stabilises around 0.75, confirming the overfitting phenomenon observed in
+the validation curves. ResNet50 Audio (red) displays the slowest and most gradual
+training loss reduction, beginning highest at 0.38 and steadily decreasing to 0.2–0.25
+by epoch 40 without any spikes or abrupt changes, reflecting consistent but conser-
+vative learning progress throughout training. Its validation loss graph shows a similar
+steady graph. The slow and steady rising and falling of the respective accuracy and
+loss curves of ResNet50 can be attributed to the nature of the model, which has com-
+plex and deep residual layers that take time to learn and extract features from given
+inputs. This shows a lot of promise in the model and could result in a highly robust and
+efficient model after further finetuning and an increased number of training epochs.
+
+
+
+
+Fig. 11 Training and Validation Loss vs Epoch Curves for the acoustic CNN models
+
+
+   The confusion matrices for the PANNs-CNN10 and YAMNet acoustic CNN models
+are shown in Fig. 12. PANNs-CNN10 exhibits diagonal dominance with true positive
+and true negative values of 6, 737 and 6, 736, respectively. It can be seen that the model
+correctly identifies almost all samples, with no bias toward either class, resulting in
+the observed detection accuracy of 98.9%. High values (¿98%) across the precision,
+recall, and F1-score metrics confirm the robust generalisation. The observed errors are
+nearly symmetric (14 FP and 13 FN), and because of the large testing dataset size of
+
+
+
+
+                                             23
+13, 500, they could be considered outliers as no signs of overfitting were seen in the
+training/validation curves in Figs. 10 and 11.
+    YAMNet achieves an accuracy of only 90.5% with 12, 065 correct classifications.
+A relatively higher FN (973) than PANNs-CNN10 means it misses approximately
+14% of actual drones, while the FP (462) indicates around 6.8% false alarms on
+not-drone samples. The model is unreliable for high-stakes security applications. It
+would benefit from more finetuning to combat the observed overfitting shown in the
+training/validation curves because missing 973 drones could be problematic.
+
+
+
+
+Fig. 12 Confusion matrix of PANNs-CNN10 (blue) and YAMNet (green) acoustic models
+
+
+    Fig. 13 displays the confusion matrix for the ResNet50 CNN for acoustic drone
+detection. ResNet50 Audio achieves a respectable but limited 89.6% accuracy on the
+balanced drone detection test set, with 5,983 true negatives, 6,121 true positives, 767
+false positives, and 629 false negatives, resulting in a balanced F1-score of 89.8% and
+no strong bias between missing drones (9.3% FNR) and false alarms (11.4% FPR).
+Compared to YAMNet, it demonstrates superior stability and recall, missing fewer
+actual drones (629 vs. 973), though it triggers more false positives due to its vision-
+based architecture adapted to spectrograms. However, it falls far short of the near-
+perfect accuracy of PANNs-CNN10 of 98.9% accuracy. A summary of the classification
+report metrics of the models can be seen in Table 9.
+
+
+
+
+Fig. 13 Confusion matrix of ResNet50 acoustic model
+
+
+
+
+                                            24
+          Table 9 Classification Metrics for the Acoustic CNN Models
+
+            Metric      Class        PANNs-CNN10          YAMNet        ResNet50
+                        Not-Drone           1.00             0.93          0.90
+            Precision
+                        Drone               1.00             0.93          0.89
+                        Not-Drone           1.00             0.93          0.89
+            Recall
+                        Drone               1.00             0.86          0.91
+                        Not-Drone           1.00             0.93          0.89
+            F1-Score
+                        Drone               0.99             0.89          0.90
+            Accuracy                       0.989             0.905         0.903
+
+
+
+
+    The resource usage parameters of the acoustic CNN models are shown in Table
+10. YAMNet has the fewest parameters, which is evidence of its light-weight nature.
+Moreover, it still shows higher GPU RAM usage and a higher inference latency, com-
+pared to PANNs-CNN10. The more complex structural nature of ResNet50 is seen in
+how it consistently shows the highest number of metrics across all parameters. PANNs-
+CNN10 has a higher number of model parameters than YAMNet, but still significantly
+lower than ResNet50. PANNs-CNN10 uses the least GPU RAM (50-100 MB) dur-
+ing inference, has the least latency, and a moderate average epoch time. The only
+drawback to using PANNs-CNNs is its FPS, which means that it processes the least
+mel-spectrogram data among the three models, therefore being quite slow. This fact
+can be overlooked in an environment where speed is not crucial, but rather accuracy
+and reliability, since this model offers both.
+
+           Table 10 Resource Usage of the Optical-based CNN Models
+
+             Metric                 PANNs-CNN10          YAMNet        ResNet50
+             Parameters (M)                5.2               3.7          24.6
+             GPU RAM (MB)                50–100            10–370      1800–3300
+             Latency (ms/batch)           10–20            30–140       320–410
+             FPS (Images/s)              20–160            10–230       380–750
+             Avg Epoch Time (s)          110–230           60–180       250–6000
+
+           *Average training time per epoch for 13500 mel-spectrograms (6750 drone +
+           6750 non-drone)
+
+
+
+
+4.3 Performance of fusion model
+Analysis of the trained models across the two modalities, acoustic and optical, resulted
+in top performers of PANNs-CNN10 and DenseNet121, respectively. PANNs-CNN10
+achieved an accuracy and F1-score of 99.8% for both. While DenseNet121 was outper-
+formed by InceptionV3, which achieved a 100% accuracy and F1-score, DenseNet121
+
+
+                                              25
+was essentially chosen because of the fine balance it provides between image drone
+detection and system resource efficiency. It achieved an accuracy and F1-score of
+98.9% for both. To leverage the complementary strengths of PANNs-CNN10 and
+DenseNet121 while handling challenges like noise or occlusion, a decision-level fusion
+(late fusion) technique was implemented. The probabilities/predictions of the two
+modalities are combined via a logistic regression meta-classifier.
+    Using videos of drones from the [30] dataset, image frames were extracted and
+preprocessed accordingly for the DenseNet121 framework before they were fed for
+inference. Mel-spectrograms were also extracted from audio clips obtained from the
+same video. They were preprocessed for the PANNs-CNN10 framework before being
+fed for inference as well. The extracted frames and mel-spectrograms were well syn-
+chronised according to the timestamps from the video. The class probabilities from
+the DenseNet121 and PANNs-CNN10 model inferences were then fed into the logistic
+regression meta-classifier for the final decision. The performance of the meta-classifier
+is shown by the confusion matrix in Fig. 14. The confusion matrix shows that the
+model was able to correctly classify 9995 samples (TP = 5000, TN = 4995) with only
+5 misclassifications. The model seemed to be biased towards false negatives, and after
+adjusting the detection threshold in the meta-classifier to 0.4, the false negatives are
+0. The ensemble classification enhances the performance of the individual modalities
+on that same testing dataset, and this is shown by Tables 11 and 12.
+
+
+
+
+Fig. 14 Confusion matrix of the multimodal detection
+
+
+
+
+        Table 11 Multimodal Drone Detection: Fusion vs. Single Modality
+
+         Model                      Accuracy       Precision   Recall     F1-Score
+         PANNs-CNN10 (Audio)         99.80%         99.81%      99.79%    99.80%
+         DenseNet121 (Video)         98.90%         98.38%     100.00%    98.90%
+         Fusion (Logistic Reg)       99.95%         99.88%     100.00%    99.95%
+
+
+
+
+                                              26
+            Table 12 Error correction of fusion model
+
+             Model                     Accuracy         FP   FN   Total Errors
+             PANNs-CNN10 (Audio)         99.80%         11    9       20
+             DenseNet121 (Video)         98.90%         84   26       110
+             Fusion (Logistic Reg)       99.95%         5    0         5
+
+
+
+
+5 Conclusions
+This study evaluated deep learning models for acoustic and optical drone detection
+using a binary classification approach (Drone vs. Not-Drone). For acoustic detec-
+tion, PANNs-CNN10, YAMNet, and ResNet50 were investigated, while InceptionV3,
+ResNet50, and DenseNet121 were explored for optical detection. Transfer learning,
+fine-tuning, and data augmentation were employed to enhance model generalization
+using balanced datasets of audio clips and images of drones and non-drones. Among
+the acoustic models, PANNs-CNN10 achieved the best performance, with 99.8% accu-
+racy and only 27 errors. For optical detection, although InceptionV3 achieved perfect
+accuracy (100%), DenseNet121 was selected for its optimal trade-off between perfor-
+mance (98.9%, 20 errors) and computational efficiency (2,900–3,300 MB RAM, 60–80
+ms latency). Its performance benefited from aggressive data augmentation, strong L2
+regularization (0.05), fine-tuning of the last 10 layers, a small learning rate (0.00001),
+early stopping, and dynamic learning rate adjustment. Given their superior perfor-
+mance in their respective modalities, PANNs-CNN10 and DenseNet121 were combined
+using a logistic regression meta-classifier to implement a multimodal detection frame-
+work. The ensemble approach improved overall performance, achieving a detection
+accuracy of 99.95% and significantly reducing false positives and false negatives. By
+leveraging the complementary strengths of acoustic and optical modalities, the fusion
+model mitigates the limitations of standalone techniques, reduces erroneous detec-
+tions, and enhances reliability. Future work could explore incorporating additional
+sensor modalities, such as radar or RF signals, to further enhance detection robust-
+ness. Overall, this study demonstrates that multimodal deep learning ensembles can
+reinforce the robustness and accuracy of micro-drone detection, providing a reliable
+and practical solution for counter-drone defense systems.
+
+Declarations
+• Ethics, Consent to Participate, and Consent to Publish declarations: Not
+  applicable.
+
+• Funding : This research did not receive any specific grant from funding agencies
+  in the public, commercial, or not-for-profit sectors.
+
+• Data availability: Data is provided within the manuscript.
+
+• Conflict of interest: The author declares that there’s no conflict of interest.
+
+
+                                             27
+• Acknowledgments: N/A.
+
+• Human participants and/or animals: N/A.
+
+• Author contribution:
+  Tinotenda Markandreck Mapara contributed to the development of the Deep
+  learning models, implementation, and performed the data analysis.
+  Srinu Sesham (Supervisor) conceptualized the study, experimental design, and
+  contributed to writing and revising the manuscript.
+  Frans Shafuda (Co-Supervisor) responsible for data analysis, performance valida-
+  tion, writing, and revising the manuscript.
+  All authors reviewed and approved the final version of the manuscript.
+
+References
+ [1] Gutierrez, G., Llerena, J.P., Usero, L., Patricio, M.A.: A comparative study of
+     convolutional neural network and transformer architectures for drone detection
+     in thermal images. Applied Sciences 15(1), 109 (2025) https://doi.org/10.3390/
+     app15010109
+
+ [2] Sricharan, K., Venkat, M.: Real-time drone detection using deep learning. In:
+     Raj, B., et al.(eds.) Proceedings of the International Conference on Emerging
+     Intelligent Ecosystems (ICEIE 2023). Advances in Engineering Research, vol. 223,
+     pp. 905–918. Atlantis Press, Amsterdam, Netherlands (2023)
+
+ [3] Yasmine, G., Gmira, M., Medromi, H.: Anti-drone systems: An attention based
+     improved yolov7 model for a real-time detection and identification of multi-
+     airborne target. Intelligent Systems with Applications 20, 200296 (2023) https:
+     //doi.org/10.1016/j.iswa.2023.200296
+
+ [4] Park, S., Kim, H.T., Lee, S., Joo, H., Kim, H.: Survey on anti-drone systems:
+     Components, designs, and challenges. IEEE Access 9, 42635–42659 (2021)
+
+ [5] Shi, X., Yang, C., Xie, W., Liang, C., Shi, Z., Chen, J.: Anti-drone system with
+     multiple surveillance technologies: Architecture, implementation, and challenges.
+     IEEE Communications Magazine 56(4), 68–74 (2018) https://doi.org/10.1109/
+     MCOM.2018.1700430
+
+ [6] Bykov, N., Fedulov, V.: Computer simulation of anti-drone system. Engineering
+     Proceedings 33, 24 (2023) https://doi.org/10.3390/engproc2023033024
+
+ [7] Wei, Y., Wang, X., Bo, C., Shi, Z.: Small target drone algorithm in low-altitude
+     complex urban scenarios based on ESMS-YOLOv7. Cognitive Robotics 5, 14–25
+     (2025)
+
+
+
+
+                                         28
+ [8] Al-Emadi, S., Al-Ali, A., Al-Ali, A.: Audio-based drone detection and iden-
+     tification using deep learning techniques with dataset enhancement through
+     generative adversarial networks. Sensors 21(15), 4953 (2021) https://doi.org/10.
+     3390/s21154953
+
+ [9] Rakshit, H., Bagheri Zadeh, P.: A novel approach to detect drones using deep
+     convolutional neural network architecture. Sensors 24(14), 4550 (2024)
+
+[10] Lee, H., Han, S., Byeon, J.-I., Han, S., Myung, R., Joung, J., Choi, J.: Cnn-based
+     uav detection and classification using sensor fusion. IEEE Access 11, 68791–68808
+     (2023)
+
+[11] Kong, Q., Cao, Y., Iqbal, T., Wang, Y., Wang, W., Plumbley, M.D.: PANNs:
+     Large-Scale Pretrained Audio Neural Networks for Audio Pattern Recognition
+     (2020). https://arxiv.org/abs/1912.10211
+
+[12] Singh, A., Liu, H., Plumbley, M.D.: E-PANNs: Sound Recognition Using Efficient
+     Pre-trained Audio Neural Networks (2023). https://arxiv.org/abs/2305.18665
+
+[13] Tejera-Berengue, D., Zhu-Zhou, F., Utrilla-Manso, M., Gil-Pita, R., Rosa-Zurera,
+     M.: Analysis of distance and environmental impact on uav acoustic detection.
+     Electronics 13(3) (2024)
+
+[14] Mohammed, K.K., El-Latif, E.I.A., El-Sayad, N.E., Darwish, A., Hassanien, A.E.:
+     Radio frequency fingerprint-based drone identification and classification using
+     mel spectrograms and pre-trained yamnet neural. Internet of Things 23, 100879
+     (2023) https://doi.org/10.1016/j.iot.2023.100879
+
+[15] Rakshit, H., Bagheri Zadeh, P.: A new approach to classify drones using a deep
+     convolutional neural network. Drones 8(7) (2024)
+
+[16] Islam, M.A., Rashid, S.I., Hossain, N.U.I., Fleming, R., Sokolov, A.: An integrated
+     convolutional neural network and sorting algorithm for image classification for
+     efficient flood disaster management. Decision Analytics Journal 7, 100225 (2023)
+
+[17] Seidaliyeva, U., Akhmetov, D., Ilipbayeva, L., Matson, E.T.: Real-time and accu-
+     rate drone detection in a video with a static background. Sensors 20(14), 3856
+     (2020)
+
+[18] Khalil, I., Mehmood, A., Kim, H., Kim, J.: Octnet: A modified multi-scale atten-
+     tion feature fusion network with inceptionv3 for retinal oct image classification.
+     Mathematics 12 (2024)
+
+[19] Aydın, Kızılay, E.: Development of a new light-weight convolutional neural net-
+     work for acoustic-based amateur drone detection. Applied Acoustics 193, 108773
+     (2022)
+
+
+
+
+                                          29
+[20] Glüge, S., Nyfeler, M., Aghaebrahimian, A., Ramagnano, N., Schüpbach, C.:
+     Robust low-cost drone detection and classification using convolutional neural net-
+     works in low SNR environments. IEEE Journal of Radio Frequency Identification
+     8, 821–830 (2024)
+
+[21] Mohd Amin, M.A., Jamaludin, N.A.A., Awang, N.F.: Object detection model
+     based on resnet-50 within the effective r-cnn framework. Journal of Information
+     Systems Engineering and Management 10(29s) (2025)
+
+[22] Zeng, Y., Duan, Q., Chen, X., Peng, D., Mao, Y., Yang, K.: Uavdata: A dataset
+     for unmanned aerial vehicle detection. Soft Computing 25(7), 5385–5393 (2021)
+
+[23] Wisniewski, M., Rana, Z.A., Petrunin, I.: Drone model classification using convo-
+     lutional neural network trained on synthetic data. Journal of Imaging 8(8), 218
+     (2022)
+
+[24] Albattah, W., Masood, M., Javed, A., Nawaz, M., Albahli, S.: Custom cornernet:
+     a drone-based improved deep learning technique for large-scale multiclass pest
+     localization and classification. Complex ’I&’ Intelligent Systems 9(2), 1299–1316
+     (2023)
+
+[25] Sethu Selvi, S., Raghuram, S., Rathod, A.M.: Slimmer deep learning architectures
+     for drone detection. In: 5th IEEE International Conference on Circuits, Control,
+     Communication and Computing (I4C), pp. 259–264 (2024)
+
+[26] Stealthknight: Bird vs Drone. online. Accessed: 2025-04-03 (2025). https://www.
+     kaggle.com/datasets/stealthknight/bird-vs-drone
+
+[27] Al-Emadi, S.: Drone Audio Dataset. Online (2018). https://github.com/
+     saraalemadi/DroneAudioDataset
+
+[28] Basso, G.: Drone Audio Detection Samples (DADS). online (2023). https://
+     huggingface.co/datasets/geronimobasso/drone-audio-detection-samples
+
+[29] Mapara, T.M., Sesham, S., Sesham, P.K.: Lightweight machine learning mod-
+     els for drone detection using acoustic and optical features. Discover Artificial
+     Intelligence 5, 273 (2025) https://doi.org/10.1007/s44163-025-00532-1
+
+[30] Nel, G.: UAV Detection Datasets. online. Accessed: 2025-08-03 (2023). https:
+     //www.kaggle.com/datasets/nelyg8002000/4k-eo-uav-videos
+
+
+
+
+                                          30
+

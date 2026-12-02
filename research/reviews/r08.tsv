@@ -1,0 +1,26 @@
+core_id	decision	task_scope	fusion_level	quantitative_evidence	judgment
+C176	background	SAR-optical remote-sensing object detection	graph/attention feature fusion	SOTA claims without values	Static remote-sensing task; architecture transfer only
+C177	exclude_duplicate	multisensor performance bounds	PCRLB sensor selection and fusion	Same thesis content as C130	Duplicate record; do not double count
+C178	method_transfer	LiDAR/RGB/thermal 360-degree 3D detection	temporal feature fusion	Accuracy/coverage gains claimed; no values	Relevant multi-modal temporal alignment but not report-level tracking
+C179	background	visual-inertial ownship odometry	uncertainty-weighted features plus UKF	Claims better ATE/RPE; 155 FPS	Ownship navigation, not external target fusion
+C180	exclude_task_reversed	UAV-based vessel surveillance	visible/IR/AIS feature and track association	Dataset/code and accuracy claims; no values	Sensors are carried by UAV to track vessels, not counter-UAV
+C181	method_transfer	autonomous-driving multitarget tracking	generic deep multisensor fusion	PreScan simulation qualitative improvement	Insufficient detail but conceptually relevant
+C182	method_transfer	LiDAR-camera late-fusion 3D perception	confidence calibration and learned fusion rule	LiDAR ECE 0.260 to 0.006; NLL 0.410 to 0.110; mAP similar; conservative under camera dropout	Critical evidence that calibration can improve decision reliability without improving mAP
+C183	method_transfer	fault-resilient multisensor localization	adaptive Student-t information filter and filter-bank exclusion	Experimental vehicle evaluation; values omitted	Strong heavy-tail/bias baseline for consistent intervals
+C184	exclude_unrelated	driver cognitive-state classification	physiological multimodal fusion	Accuracy improvements and personalization	Outside target-state fusion
+C185	method_transfer	camera-LiDAR 3D detection/tracking	confidence-aware BEV refinement plus EKF	Precision 0.9546; recall 0.9344; mAP 71.2	Relevant detection-to-track pipeline, but methodological/source quality requires audit
+C186	background	UAV ownship pose estimation	IMU/camera/2D-LiDAR fusion	Real and simulated dissertation results; abstract truncated	Ownship localization rather than tracked external target
+C187	method_transfer	camera-LiDAR 3D detection	deep-feature alignment and cross-attention	Pedestrian APH gains 6.7/8.9/6.2 for three baselines; robust OOD/corruption	Strong alignment and corruption baseline
+C188	background	multimodal 3D detection survey	review	No standalone method result	Citation map only
+C189	exclude_unrelated	hand-motion tracking	Kalman fusion of glove and camera	Precision +79%; accuracy +31%	Different domain and state structure
+C190	method_transfer	visible/infrared airborne small-target detection	photometric reliability weighting and cross-attention	mAP at least +3.6% on LLVIP; KAIST reliability gains	Relevant condition-based feature reliability; target not necessarily UAV
+C191	method_transfer	visible/infrared object tracking	Transformer feature filtering and compensation	Private/public dataset superiority; values omitted	Adaptive RGBT tracking baseline
+C192	background	deep multimodal detection/segmentation review	review	No standalone result	Foundational what/when/how-to-fuse taxonomy
+C193	method_transfer	radar-camera 3D detection	BEV spatial-temporal radar and two-stage fusion	SOTA nuScenes mAP/NDS claim; values omitted	Relevant radar-camera alignment/temporal accumulation baseline
+C194	exclude_not_implemented	conceptual autonomous vehicle/infrastructure sensor network	proposed fusion and networking	No implemented experimental fusion result	Conceptual paper only
+C195	exclude_unrelated	VR hand tracking	LSTM multisensor fusion	No abstract values	Outside target-tracking scope
+C196	background	deep multisensor 3D detection survey	review	No standalone result	Reference source only
+C197	exclude_duplicate	deep multisensor 3D detection survey	review	Duplicate DOI/version of C196	Do not double count
+C198	method_transfer	RGB-thermal visual tracking	cross-modal attention, dynamic routing and noise suppression	Competitive on four RGBT datasets; values omitted	Relevant adaptive feature reliability, not state/report fusion
+C199	exclude_task_reversed	vehicle detection in UAV aerial imagery	generated depth plus RGB feature fusion	Precision 98.4/96.2/97.4 on three datasets	Not detection of UAV targets and synthetic modality generation
+C200	core_secondary	power-corridor radar-vision tracking of UAV and other intrusions	reliability indicators, cross-attention, trajectory prediction and threat scoring	3s MAE 1.62 m, 5s 3.21 m; 43% better than radar; threat F1 88.4%; 17.8s warning; 3.2% false alarm	Highly relevant end-to-end future-risk system; extensive operational claims require full-text/data audit

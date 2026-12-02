@@ -1,0 +1,969 @@
+                                         Uncertainty-Aware Multimodal Anti-UAV Detection via Evidential
+                                               Fusion and Conflict-Discounted Belief Aggregation
+                                                        Sharanda Suttorp                      Seyed Sahand Mohammadi                       Ali Mohammed Mansoor
+                                                    University of Amsterdam                            Ziabari∗                                   Alsahag
+                                                  Amsterdam, The Netherlands                     University of Amsterdam                     University of Amsterdam
+                                                sharanda.suttorp@student.uva.nl                Amsterdam, The Netherlands                   Amsterdam, The Netherlands
+                                                                                           Department of Computer Science and                 a.m.m.alsahag@uva.nl
+                                                                                             Technology, SUNY Empire State
+                                                                                                        University
+                                                                                                Saratoga Springs, NY, USA
+arXiv:2608.29235v1 [cs.CV] 29 Aug 2026
+
+
+
+
+                                                                                              s.s.mohammadiziabari@uva.nl
+                                         Abstract                                                                such as fast motion, occlusion, scale variation and temporary tar-
+                                         Anti-UAV perception systems must remain reliable when sensor            get disappearance significantly complicate reliable detection and
+                                         streams degrade under occlusion, fast motion, or modality-specific      tracking [18]. To reflect these practical difficulties, recent bench-
+                                         failure. Existing multimodal anti-UAV systems fuse RGB and ther-        marks such as Anti-UAV [15] and AntiUAV600 [31] have introduced
+                                         mal streams deterministically, without modeling predictive uncer-       large-scale datasets featuring diverse and challenging scenarios.
+                                         tainty, and cannot express doubt when streams disagree. Evidential      Notably, AntiUAV600 formulates anti-UAV perception as a continu-
+                                         Deep Learning (EDL) produces calibrated per-class uncertainty in        ous detection and tracking problem without assuming prior target
+                                         a single forward pass. EDTC already exploits this for thermal-only      initialization. This reflects real-world settings more closely.
+                                         perception, yet cross-modal evidential fusion remains unaddressed.         Despite these advances, most existing approaches rely on single-
+                                         This paper extends EDTC to multimodal RGB-Thermal perception            modality frameworks [15, 30, 31] or deterministic fusion strategies
+                                         via Discounted Belief Fusion (DBF), which converts inter-modal          [1, 20, 21]. Multimodal fusion offers a way to improve robustness
+                                         conflict into uncertainty mass before aggregating stream opinions.      by leveraging complementary sensor streams. Yet, current mul-
+                                         Bounding boxes are resolved by selecting the lower-uncertainty          timodal fusion strategies for anti-UAV perceptions, such as the
+                                         modality. On the Anti-UAV benchmark, multimodal fusion consis-          cross-attention transformer of Larrat et al. [20] and the cross-modal
+                                         tently outperforms either single stream (test Acc 0.670 vs. 0.604 IR,   alignment of Zongzhen et al. [21], fuse modality-specific features
+                                         0.598 RGB) at real-time speed (≥38 FPS). However, DBF is empir-         without producing any estimate of predictive uncertainty. Criti-
+                                         ically indistinguishable from undiscounted averaging: near-zero         cally, this means that when streams disagree (RGB degrading at
+                                         inter-modal conflict on this presence-dominated benchmark leaves        night, thermal failing under thermal crossover) the system has no
+                                         the discounting step inert. The fused uncertainty is well-calibrated    principled way to express doubt or defer. As a result, these systems
+                                         (ECE 0.057) yet expectedly a weaker localization failure detector       may commit confidently to incorrect predictions precisely under
+                                         than spatial variance (AUROC 0.626 vs. 0.739). The null result is       the conditions where caution is the most needed.
+                                         structural: the benchmark’s near-universal presence and vacuous            Evidential Deep Learning (EDL) [8, 25] offers a promising direc-
+                                         miss-encoding jointly suppress inter-modal conflict, a diagnosis        tion: it produces calibrated, per-class uncertainty in a single forward
+                                         that delimits where conflict-aware fusion provides measurable ben-      pass via Dirichlet distributions over class probabilities, making it
+                                         efit.                                                                   suitable for real-time deployment. The Evidential Detection and
+                                                                                                                 Tracking Collaboration (EDTC) framework [31] already exploits
+                                         Keywords                                                                EDL in this way, using an evidential head on its tracking branch to
+                                                                                                                 gate switching between global detection and local tracking. How-
+                                         Anti-UAV Perception, Evidential Deep Learning, Multimodal Fusion,
+                                                                                                                 ever, EDTC operates on thermal infrared alone and does not address
+                                         Discounted Belief Fusion
+                                                                                                                 the fusion of conflicting evidence across modalities. When eviden-
+                                                                                                                 tial opinions from independent RGB and thermal streams must be
+                                         1    Introduction
+                                                                                                                 combined, the choice of fusion rule matters: Average Belief Fusion
+                                         As Unmanned Aerial Vehicles (UAVs) are becoming more prevalent,         (ABF) [17] correctly handles dependent sources, but recent work by
+                                         the need for reliable airspace security has become increasingly ur-     Bezirganyan et al. [4] shows it underestimates global uncertainty
+                                         gent. While drones have many beneficial applications, unauthorized      when streams are both highly confident but contradictory. Whether
+                                         UAV activity poses risks to public safety and privacy. Therefore,       and how conflict-aware evidential fusion can address this limitation
+                                         UAV detection and tracking systems are essential to guarantee           in the anti-UAV setting remains an open question.
+                                         airspace safety, placing this work in the intersection of computer         This paper investigates that question by extending EDTC from
+                                         vision and safety-critical perception.                                  single-modality thermal to multimodal RGB-Thermal perception
+                                            In real world anti-UAV settings, sensor data is inherently noisy     via Discounted Belief Fusion (DBF) [4] which discounts conflicting
+                                         and degrades under adverse environmental conditions. Challenges         beliefs into uncertainty before averaging. Per-modality spatial un-
+                                         ∗ Corresponding author.                                                 certainty is captured via Gaussian bounding box heads [12] with
+bounding boxes resolved at each frame by selecting the lower-           frequency) real-time drone detection framework and dataset. To-
+uncertainty modality (Dynamic Modality Selection). Whether gen-         gether, these benchmarks establish the evaluation protocol and
+uine inter-modal conflict arises under the properties of the Anti-      challenge-attribute subsets used in this study to systematically as-
+UAV benchmark, and whether DBF’s discounting mechanism can              sess fusion performance and robustness under varying anti-UAV
+therefore differentiate itself from undiscounted averaging, is itself   operating conditions.
+an empirical question that this research sets out to answer.
+   This study investigates the impact of uncertainty-aware multi-
+modal fusion on the predictive performance, uncertainty calibration,    2.1    Multimodal Fusion
+robustness, and computational efficiency of real-time anti-UAV de-      Multimodal learning combines complementary sensors to improve
+tection. The evaluation focuses on the impact of conflict-aware         robustness when any single stream degrades. Baltrušaitis et al. [3]
+belief fusion on detection performance relative to undiscounted,        provide a foundational taxonomy organizing fusion around repre-
+non-uncertainty-aware, and single-stream baselines, as measured         sentation, alignment and integration. Jiao et al. [16] categorize it by
+by AP@0.5, mAP, mIoU, and Acc. The calibration of the uncertainty       pipeline stage: early fusion (data-level), deep fusion (feature-level),
+estimates produced by the proposed fusion framework is assessed         late fusion (decision-level) and hybrid setups that combine multiple
+using ECE, while AUROC is used to evaluate whether the fused            stages. With the core trade-off between cross-modal information
+uncertainty can reliably discriminate between correct and incor-        sharing and robustness to missing or noisy streams.
+rect predictions. The robustness of uncertainty-aware multimodal           For anti-UAV perception specifically, Larrat et al. [20] fuse radar,
+fusion is further examined under challenging anti-UAV conditions,       audio and video via a cross-attention transformer for UAV detection.
+including occlusion, fast motion, and thermal crossover, with com-      Zongzhen et al. [21] propose cross-modal offset-guided dynamic
+parisons against single-modality baselines for each attribute subset.   alignment for weakly-aligned RGB-Thermal UAV detection. TRI-
+Finally, the computational efficiency of the dual-stream uncertainty-   DENT [1] evaluates late and gated fusion under diverse conditions.
+aware architecture is evaluated against single-modality baselines       A shared limitation across these works is that when streams dis-
+to determine whether it meets real-time constraints and how the         agree none has a principled mechanism to express doubt or defer.
+choice of fusion operator affects throughput.                           All fuse without modeling predictive uncertainty. This motivates
+   By systematically evaluating these aspects on the Anti-UAV           the evaluation of whether uncertainty-aware fusion produces well-
+benchmark, this research aims to deliver both a working multimodal      calibrated uncertainty estimates that reliably discriminate between
+extension of EDTC and an empirical account of when conflict-aware       correct and incorrect predictions.
+evidential fusion provides measurable benefit over simpler fusion          Bezirganyan et al. [4] address this directly: they show that Aver-
+strategies.                                                             aging Belief Fusion (ABF) [17], which handles dependent sources
+                                                                        correctly under Subjective Logic, underestimates global uncertainty
+                                                                        when streams are confident but contradictory, and propose Dis-
+2    Anti-UAV Detection, Tracking, and                                  counted Belief Fusion (DBF) as a remedy. DBF introduces a conflict-
+     Benchmarks                                                         based discounting step before averaging, converting cross-modal
+Vision-based anti-UAV perception is challenging because drones          conflict into additional uncertainty mass. The Dempster-Shafer
+are typically small, fast, and easily confused with clutter such as     framework [26, 28] underlying both operators is inappropriate in
+birds, buildings, and clouds. Small-object detection and tracking       its original form under source dependence, making ABF the cor-
+are particularly challenging under occlusion and degraded visual        rect undiscounted baseline rather than Dempster’s rule. This pa-
+conditions, where limited target information can reduce localization    per adopts DBF for classification fusion. We hypothesize that DBF
+and tracking reliability [2, 6]. For the tracking task it was usually   will outperform ABF on frames where the streams are confidently
+assumed that the UAV appears in the initial frame and then followed     contradictory. Whether such conflicts arise within the Anti-UAV
+over time. However, in real deployments, anti-UAV systems require       benchmark is evaluated empirically through the comparative fusion
+to do both tasks of detection and tracking. A system must discover      analysis.
+a drone when it enters the scene, track it while it is visible, and
+then re-detect it when it has gone out of view for a certain time
+period [6, 31].                                                         2.2    Evidential Deep Learning
+   Recent key benchmarks include DUT Anti-UAV [30] which offers         Quantifying predictive uncertainty in deep networks is commonly
+an RGB dataset of a detection set (10k images) and a tracking set       approached through Bayesian methods such as MC Dropout [7] or
+(20 videos), explicitly encouraging detector-tracker combinations.      deep ensembles [19], which estimate uncertainty by aggregating
+Anti-UAV [15] is a large RGB-Thermal benchmark with 318 paired          multiple stochastic forward passes. While effective, these methods
+RGB-Thermal sequences and 580k annotated boxes. AntiUAV600              incur a linear computational overhead in the number of passes,
++ EDTC [31] targets realistic surveillance without prior target ini-    making them poorly suited to real-time applications with strict
+tialization: 600 thermal sequences, 723k frames, and the EDTC           latency constraints. Evidential Deep Learning (EDL) addresses this
+baseline that uses evidential uncertainty to gate detection-tracking    by producing both class predictions and calibrated uncertainty in a
+switching. MMAUD [29] expands beyond vision with synchro-               single deterministic forward pass [8]. This property makes EDL par-
+nized cameras, LiDAR, mmWave radar and audio. MMAUD reflects            ticularly attractive for real-time anti-UAV perception. Yet whether
+the field’s move toward multi-sensor anti-drone perception. Sim-        this efficiency advantage is retained when extending the model
+ilarly, TRIDENT [1] proposes a tri-modal (audio, video and radio        to a dual-stream architecture with an additional fusion operator
+remains an open empirical question and is therefore evaluated in              labels agree in 95.1% of frames, but when they diverge, infrared
+this study.                                                                   detects the drone while visible does not in 4.6% of cases, whereas
+   Instead of outputting softmax probabilities, an EDL model out-             the reverse occurs in only 0.26%. The dataset is strongly presence-
+puts non-negative evidence 𝑒𝑘 ≥ 0 for each class 𝑘 via a ReLU                 dominated, with the UAV present in ∼94% of visible and ∼99% of
+activation. These are mapped to Dirichlet concentration parame-               infrared frames across all splits. Temporally, the median continuous
+ters 𝛼𝑘 = 𝑒𝑘 + 1, parameterizing a Dirichlet distribution over class          presence segment spans 899 frames while absence segments last
+                                                   Í𝐾
+probabilities. The total Dirichlet strength 𝑆 = 𝑘=1     𝛼𝑘 controls           a median of only 28 frames, making the task predominantly one
+the concentration of this distribution: large 𝑆 indicates confident           of continuous tracking with brief interruptions. Among sequence-
+predictions, small 𝑆 indicates high uncertainty [25].                         level challenge attributes, thermal crossover is the most prevalent
+   EDL is motivated by Subjective Logic in which predictions are              (60% of sequences), followed by fast motion (38%) and low illumi-
+represented as opinions consisting of per-class belief masses 𝑏𝑘 and          nation (37%).
+an explicit uncertainty mass 𝑢 [25, 28]:
+                                            𝐾
+                      𝑒𝑘            𝐾      ∑︁
+               𝑏𝑘 =      ,    𝑢=      ,          𝑏𝑘 + 𝑢 = 1.
+                      𝑆             𝑆
+                                           𝑘=1
+   Sensoy et al. [25] propose several loss variants for training the
+evidential head. This work adopts the expected cross-entropy form,
+which is the most widely used variant and the one employed by
+EDTC. This loss combines an expected cross-entropy term that
+encourages evidence for the correct class with a KL regularization
+term that penalizes spurious evidence on incorrect classes:
+          𝐾
+         ∑︁                                                                   Figure 1: Representative paired frames from the Anti-UAV
+L𝐸𝐷𝐿 =     𝑦𝑘 (log 𝑆 − log 𝛼𝑘 ) + 𝜆𝐾𝐿 · KL[Dir(p | 𝜶˜ ) ∥ Dir(p | 1)]         dataset with ground-truth bounding boxes (green). The in-
+         𝑘=1                            |               {z                }   frared (left) and RGB (right) streams differ in resolution
+         |       {z          }          regularization toward uniform prior   (640 × 512 vs. 1920 × 1080) and are spatially unaligned, mak-
+           expected cross-entropy
+                                                                              ing direct cross-modal bounding box fusion ill-posed.
+where 𝛼˜𝑘 = 𝑦𝑘 + (1 − 𝑦𝑘 ) · 𝛼𝑘 removes the evidence for the ground-
+truth class before computing the KL divergence, ensuring the regu-
+larizer only penalizes evidence on incorrect classes. The weight 𝜆𝐾𝐿          3.2    Framework Design
+is typically annealed from 0 to 1 during early training to allow the          This research extends the EDTC framework [31] from single-modality
+network to first learn discriminative evidence before the regularizer         (thermal) to multimodal RGB-Thermal anti-UAV perception. The
+prevents overconfidence [25].                                                 core contribution is an uncertainty-aware fusion mechanism oper-
+    EDTC applies EDL to the tracking branch only and provides no              ating on per-stream evidential outputs.
+mechanism for fusing conflicting evidential opinions across modal-               The framework was designed and implemented as a full detect-
+ities. This paper addresses this gap by evaluating conflict-aware             track hybrid following EDTC, with a SiamCAR-based [11] local
+multimodal fusion and the calibration of the resulting uncertainty            tracking branch carrying the same evidential and Gaussian heads
+estimates.                                                                    (see Appendix C for the full architecture and preliminary results).
+                                                                              However, preliminary validation showed the detection-only con-
+3 Methodology                                                                 figuration matching or exceeding the detect-track variant within
+3.1 Description of the Data                                                   each modality on EDTC Acc. All main results therefore use the
+                                                                              detection-only configuration, which retains the uncertainty-gated
+Experiments use the Anti-UAV dataset [15]: 318 paired RGB-Thermal
+                                                                              commit decision of EDTC’s switching logic but applies it as an
+sequences with over 580k annotated bounding boxes, split into
+                                                                              output gate rather than a state transition. The remainder of this sec-
+training (160), validation (67), and test (91). Each frame includes
+                                                                              tion describes the detection-only configuration. Figure 2 provides a
+bounding boxes, a visibility flag, and seven challenge-attribute la-
+                                                                              high-level overview of the architecture.
+bels: thermal crossover (TC), fast motion (FM), scale variation (SV),
+low illumination (LI), low resolution (LR), out-of-view (OV) and              3.2.1 Dual-stream architecture with uncertainty heads. The frame-
+occlusion (OC). Official splits are followed throughout.                      work processes RGB and thermal inputs through parallel, inde-
+   Exploratory analysis reveals properties that directly inform mod-          pendent streams. No parameters are shared between modalities,
+eling choices. UAVs appear as small targets with median normalized            preventing a degraded stream from corrupting the other’s represen-
+scales of 0.060 (visible) and 0.065 (infrared). Absolute box sizes dif-       tations. The global detection branch uses YOLOv5s [23], matching
+fer markedly: median visible box 116 × 61 px (frame 1920 × 1080)              EDTC.
+vs. median infrared box 48×28 px (frame 640×512). This asymme-                   Each stream is equipped with an evidential head (linear layer +
+try makes direct cross-modal bounding box fusion ill-posed and                ReLU) outputting 𝐾=2 non-negative evidence values interpreted as
+motivates the independent spatial tracking design (Section 3.2.3).            Dirichlet parameters. In the detection branch, this extends YOLOv5s
+Figure 1 illustrates this asymmetry on a representative frame pair.           with evidential classification (EDTC’s original detector had no un-
+The modalities are complementary but infrared-dominant: visibility            certainty estimation). Additionally, each stream is augmented with
+a Gaussian head [12] predicting mean 𝜇 and log-variance log(𝜎 2 )                        and otherwise reports the target as absent. The class condition
+per bounding box coordinate, replacing YOLO’s deterministic box                          ensures the system only commits when the fused prediction favors
+regression.                                                                              the UAV class, since low semantic uncertainty alone could reflect a
+   Both heads operate per detection anchor, while fusion requires                        confident background prediction. The uncertainty condition guards
+a single opinion per stream per frame. This frame-level opinion                          against committing to near-vacuous predictions: the class condition
+(𝑏𝑈 𝐴𝑉 , 𝑏𝑏𝑔 , 𝑢) and the spatial uncertainty are both read at the se-                   alone is an argmax over beliefs and is satisfied even when both
+lected detection: the maximum-confidence NMS survivor, where                             beliefs are negligible and almost all mass sits in 𝑢 𝑓 𝑢𝑠𝑒𝑑 . Requiring
+confidence is the product of YOLO’s objectness score and the UAV                         𝑢 𝑓 𝑢𝑠𝑒𝑑 < 𝜃𝑐𝑙𝑠 ensures the system only emits a box when the fused
+belief mass 𝑏𝑈 𝐴𝑉 . Rather than averaged over all anchors, since the                     opinion carries sufficient evidence.
+overwhelming majority of anchors cover background and averaging
+would dilute the signal of the actual detection. The selected detec-
+tion’s per-coordinate variances are normalized by its predicted box
+                                                                    2
+dimensions for scale invariance and averaged into a single scalar 𝜎ˆ𝑚
+per modality 𝑚. When a stream yields no detection, it contributes
+the vacuous opinion 𝑏 = (0, 0), 𝑢 = 1, corresponding to the zero-
+evidence Dirichlet (𝛼 = 1): a miss is treated as complete ignorance
+rather than as evidence for either class, so under belief fusion a
+missing stream cannot veto the other stream’s prediction, it only
+increases the fused uncertainty.
+3.2.2 Uncertainty-aware classification fusion. Because both sen-
+sors observe the same scene, the streams constitute dependent
+sources, making independence-assuming operators such as Demp-
+ster’s rule [26] inappropriate. While the Averaging Belief Fusion
+(ABF) rule [17] handles dependent sources, it underestimates un-
+certainty when streams are confident but contradictory [4]. This is
+a dangerous failure mode for safety-critical anti-UAV perception.
+This framework adopts Discounted Belief Fusion (DBF) [4], which
+introduces a conflict-based discounting step before ABF.
+                                                            Í      𝑟𝑔𝑏
+    Stage 1 — Discounting. The inter-stream conflict 𝐶 = 𝑗≠𝑘 𝑏 𝑗 ·
+𝑏𝑘𝑡ℎ yields a discounting factor 𝜂 = (1 − 𝐶 𝜆 ) 1/𝜆 , where 𝜆 controls
+penalty sharpness. Each stream’s beliefs are rescaled: 𝑏˜𝑚 (𝑐) =                         Figure 2: Multimodal uncertainty-aware detection frame-
+𝜂 · 𝑏𝑚 (𝑐), with residual mass absorbed into uncertainty: 𝑢˜𝑚 =                          work. The detection branch (YOLOv5s) processes RGB and in-
+1 − 𝑐 𝑏˜𝑚 (𝑐).                                                                           frared streams independently, each producing per-modality
+     Í
+    Stage 2 — Fusion. The discounted opinions are aggregated via                         semantic uncertainty via an evidential head and spatial un-
+ABF, assuming a uniform base rate 𝑎𝑘 = 1/𝐾:                                              certainty via a Gaussian head. Semantic opinions are aggre-
+                                                                                         gated across modalities via Discounted Belief Fusion (DBF),
+                 𝑏˜𝑟𝑔𝑏 (𝑐) · 𝑢˜𝑡ℎ + 𝑏˜𝑡ℎ (𝑐) · 𝑢˜𝑟𝑔𝑏                  2 · 𝑢˜𝑟𝑔𝑏 · 𝑢˜𝑡ℎ
+𝑏 𝑓 𝑢𝑠𝑒𝑑 (𝑐) =                                       ,   𝑢 𝑓 𝑢𝑠𝑒𝑑 =                      and the bounding box is resolved by selecting the lower-
+                            𝑢˜𝑟𝑔𝑏 + 𝑢˜𝑡ℎ                               𝑢˜𝑟𝑔𝑏 + 𝑢˜𝑡ℎ      spatial-uncertainty modality (Dynamic Modality Selection).
+   The final class is 𝑦ˆ = arg max𝑐 𝑏 𝑓 𝑢𝑠𝑒𝑑 (𝑐). When streams strongly                  The fused opinion is passed through an uncertainty-gated
+conflict, 𝜂 → 0 drives both 𝑢˜𝑚 → 1, so 𝑢 𝑓 𝑢𝑠𝑒𝑑 → 1: the system                         output decision: a box is emitted only when the fused belief
+defaults to maximal uncertainty rather than a confidently wrong                          favors the UAV class (𝑏 fused (UAV) > 𝑏 fused (bg)) and the fused
+prediction. The fused uncertainty 𝑢 𝑓 𝑢𝑠𝑒𝑑 serves as the uncertainty-                    uncertainty falls below the gate threshold (𝑢 fused < 𝜃 cls ); oth-
+gated output decision (Section 3.2.3).                                                   erwise the target is reported absent.
+3.2.3 Spatial fusion and uncertainty-gated output. Due to misalign-
+ment between RGB and thermal frames in the Anti-UAV dataset,
+direct spatial fusion of bounding box coordinates is ill-posed: the                      3.3    Experimental Setup
+modalities differ in resolution (1920×1080 vs. 640×512) and lack                         Preprocessing. RGB frames are resized to 640×640 and thermal
+spatial registration, so coordinates cannot be meaningfully com-                         frames are processed at native 640×512 resolution. Both modalities
+bined across modalities. The framework therefore employs dynamic                         are normalized with ImageNet statistics (mean [0.485, 0.456, 0.406],
+modality selection: at each frame, the bounding box from the modal-                      std [0.229, 0.224, 0.225]). Detection augmentation follows standard
+                 2 is selected as the system output [12].
+ity with lower 𝜎ˆ𝑚                                                                       YOLOv5s defaults (HSV jitter, translation, scaling).
+   The uncertainty-gated commit decision of EDTC’s switching                                Detection training. Both modality-specific YOLOv5s detectors
+mechanism is retained as an output gate: at each frame, the system                       are first pre-trained on their respective Anti-UAV training splits (IR
+emits the DMS-selected bounding box if and only if                                       and RGB) using standard YOLOv5s training for 20 epochs, produc-
+          𝑏 𝑓 𝑢𝑠𝑒𝑑 (UAV) > 𝑏 𝑓 𝑢𝑠𝑒𝑑 (bg)          AND 𝑢 𝑓 𝑢𝑠𝑒𝑑 < 𝜃𝑐𝑙𝑠 ,                  ing the baseline checkpoints used for all baselines. The evidential
+framework is then added in two stages. In Stage 1 (Gaussian local-          AP@0.5 (Average Precision at IoU threshold 0.5) and mAP@[0.5:0.95]
+ization heads), Gaussian variance heads are appended to the frozen          (AP averaged over thresholds 0.5–0.95 in steps of 0.05) are the pri-
+baseline and trained using the Gaussian negative log-likelihood             mary detection metrics. Mean IoU over present frames (mIoU) iso-
+loss:                                                                       lates box-level quality independently of presence decisions. The
+                                 (𝑡𝑖 − 𝜇𝑖 ) 2 1
+                                                        
+                         ∑︁
+                                                       2                    EDTC Acc metric [31] (𝛼=0.2, 𝛽=0.3) combines per-frame IoU
+            L𝑏𝑏𝑜𝑥 =                          +   log 𝜎
+                       𝑖 ∈ {𝑥,𝑦,𝑤,ℎ}
+                                     2𝜎𝑖2      2      𝑖
+                                                                            with a missed-detection penalty, included for comparability with
+                                                                            EDTC/EDTC∗ baselines. The sparsification error AUSE𝜎 ranks
+where 𝑡𝑖 is the regression target and 𝜇𝑖 , 𝜎𝑖2 are the predicted mean                                          2
+                                                                            frames by spatial uncertainty 𝜎ˆ𝑏𝑒𝑠𝑡   and measures the area under the
+and variance for coordinate 𝑖. The first term penalizes prediction          gap to an IoU-ordered oracle [9, 12, 14]. Full sparsification curves
+error scaled by predicted variance; the second prevents trivially pre-      are reported alongside the scalar. Baselines: thermal-only, RGB-only,
+dicting infinite variance. The Gaussian heads are warmed up for 5           Evidential Fusion (ABF), Naive Late Fusion and Gated Fusion.
+epochs before full fine-tuning for 25 epochs (batch size 64, AdamW,            Uncertainty quality. We assess two distinct properties of the
+weight decay 10−4 , lr 10−3 then 10−4 , cosine-annealed to 1%, Gauss-       fused uncertainty. Calibration: whether confidence values match
+ian NLL weight 𝜆var =0.1). In Stage 2 (evidential classification heads),    empirical accuracy, via ECE (10 bins) and reliability diagrams [10].
+the Stage 1 network is frozen and only the Dirichlet evidence head          Discrimination: whether uncertainty separates correct from incor-
+is trained for 20 epochs (batch size 64, lr 10−3 , cosine-annealed,         rect predictions, via AUROC for failure detection [13] on 𝑢 𝑓 𝑢𝑠𝑒𝑑 .
+𝜆evi =1.0), with KL regularization annealed linearly from 0 to 1 over       Furthermore, for an uncertainty separability analysis, we evaluate
+the first 10 epochs. Standard YOLO detection loss weights are used                              2
+                                                                            both 𝑢 𝑓 𝑢𝑠𝑒𝑑 and 𝜎ˆ𝑏𝑒𝑠𝑡 as failure predictors via AUROC.
+throughout: 𝜆box =0.05, 𝜆obj =1.0, 𝜆cls =0.5. All stages are run with          Presence discrimination. As the dataset is presence-dominated
+three random seeds {0, 1, 2}. Results are reported as mean ± std            (imbalance ≈ 44:1 val, 73:1 test), we assess how the fused belief sep-
+throughout.                                                                 arates present from absent frames using precision, recall, specificity,
+   Detection inference. At inference, detections are formed with            and balanced accuracy, computed from the belief alone (IoU-free).
+standard YOLOv5s post-processing: confidence threshold 0.25, NMS            Specificity and balanced accuracy are emphasized as they expose
+IoU threshold 0.45, and at most 300 detections per frame, with NMS          the minority-class behavior that raw accuracy hides.
+restricted to the UAV class. The maximum-confidence survivor                   Attribute-based robustness Each sequence carries one or more
+constitutes the selected detection from which the frame-level opin-         of the seven attributes defined in Section 3.1, plus TC difficulty
+ion and spatial uncertainty are read (Section 3.2.1). If no detection       tiers; subsets therefore overlap. For each attribute we pool the
+survives, the stream contributes the vacuous opinion.                       frames of all sequences carrying it and report detection performance
+   Baselines. Five baselines are evaluated. Thermal-only detector           (Acc), calibration (ECE) and uncertainty quality (Spearman rank
+and RGB-only detector run the single-stream architecture on each            correlation between per-frame 𝑢 𝑓 𝑢𝑠𝑒𝑑 and IoU [12], mean 𝑢 𝑓 𝑢𝑠𝑒𝑑 ).
+modality independently. Naive Late Fusion averages the per-stream              Computational efficiency is measured via FPS, parameter
+belief masses, 𝑏 𝑓 𝑢𝑠𝑒𝑑 = 12 (𝑏𝑟𝑔𝑏 +𝑏𝑖𝑟 ), without any uncertainty-aware    count, and FLOPs, targeting ≥25 FPS on an NVIDIA A100 GPU
+reweighting. Gated Fusion replaces the fixed average with a learned         (Snellius) [22].
+scalar gate 𝑔 ∈ (0, 1), produced by a small MLP applied to the
+concatenated belief vectors of both streams: 𝑏 𝑓 𝑢𝑠𝑒𝑑 = 𝑔 · 𝑏𝑟𝑔𝑏 + (1 −
+𝑔) · 𝑏𝑖𝑟 . This allows the model to learn which modality to trust from
+                                                                            4 Results
+data, but without explicit conflict modeling [4]. The gate MLP (≈100        4.1 Detection Performance
+parameters) is trained for 20 epochs with all backbone weights              The analysis evaluates whether conflict-aware DBF improves detec-
+frozen, minimizing binary cross-entropy against frame-level UAV             tion performance compared with single-modality and undiscounted
+presence labels. Evidential Fusion (ABF) applies the dual-stream            fusion baselines. Table 1 addresses this via AP@0.5, mAP, mIoU,
+evidential pipeline with 𝜂=1 (no conflict discounting), isolating the       Acc and 𝐴𝑈 𝑆𝐸𝜎 . All fused variants exceed both single-modality
+contribution of the DBF discounting mechanism. All fusion variants          streams on AP@0.5, mIoU, and Acc on both splits, and surpass the
+thus consume identical per-stream evidential outputs and differ             published thermal-only EDTC baselines on Acc (0.617/0.634) on
+only in the fusion operator.                                                the same Anti-UAV benchmark. On test, the fused operators reach
+   Threshold calibration. 𝜃𝑐𝑙𝑠 is selected by an offline sweep              Acc 0.670 and mIoU 0.717, against 0.604/0.664 (IR) and 0.598/0.660
+over {0.05, 0.10, . . . , 0.95} on the validation set. The threshold max-   (RGB). Within the fused group, ABF and DBF are identical on every
+imizing Acc is applied unchanged on the test set. Thresholds are            metric; Naive matches them on all metrics except mAP, where it
+calibrated independently per method. For the naive and gated base-          is lower by 0.001; Gated coincides on mIoU and Acc; and all four
+lines, which produce no explicit uncertainty mass, the gating signal        belief-fusion variants tie on AUSE𝜎 (0.0497 test).
+is defined as 1 − 𝑏 𝑓 𝑢𝑠𝑒𝑑 (UAV). Additionally, the DBF discount expo-          Table 2 shows that inter-modality conflict 𝐶 never exceeds 1.2 ×
+nent 𝜆 is swept over 0.25, 0.5, 1, 2, 4 on the validation set. 𝜆 = 1 is     10−7 on any frame, leaving DBF’s discounting step inert. A sepa-
+retained as the default.                                                    rate effect makes ABF indistinguishable from Naive averaging: on
+                                                                            both-detect frames the maximum |𝑏 ABF − 𝑏 Naive | is 3 × 10−3 (mean
+3.4    Evaluation Approach                                                  1.6 × 10−4 ), with zero class-label disagreements across 60k frames,
+Detection performance. We report five metrics. Intersection over            because both streams are near-saturated (mean 𝑏𝑈 𝐴𝑉 ≈ 0.99).
+Union (IoU): the ratio of overlapping to the union area of pre-                 DMS posts the highest mAP (0.480 test) but ranks detections
+dicted and ground-truth boxes. This underlies all localization scores.             2
+                                                                            by −𝜎ˆ𝑏𝑒𝑠𝑡  rather than Dirichlet expected probability, making its
+AP and mAP values not rank-comparable to the belief-based rows             columns, differing only in the confidence score attached to each
+(see footnote). On mIoU and Acc it matches the fused variants; on          decision.
+AUSE𝜎 it is marginally worse (0.0517 vs. 0.0497). Figure 3 shows the          On calibration (ECE), fusion operators are competitive on test:
+full sparsification curves on the test set: IR performs substantially      Naive 0.055, ABF/DBF 0.057, Gated 0.058; IR is the worst-calibrated
+worse than all other methods across the retention range, while DBF,        model (0.082). On classification failure discrimination (AUROC,
+ABF, Naive and Gated overlap exactly throughout.                           whether the fused belief separates correctly and incorrectly classi-
+   Additionally, a sweep of the DBF discount exponent over 𝜆 ∈             fied presence/absence frames), unimodal streams lead on test (IR
+{0.25, 0.5, 1, 2, 4} (validation, seeds 0–2) leaves every metric un-       0.908, RGB 0.912), with fusion operators close behind (ABF/DBF/-
+changed across all values.                                                 Naive 0.892, Gated 0.858). ABF and DBF are indistinguishable on
+                                                                           every metric. Figure 4 shows the reliability diagrams on the vali-
+                                                                           dation set, all of the methods show two populated confidence bins
+                                                                           near 0.55 and 1.0, with DBF and ABF producing identical diagrams.
+                                                                           Naive exhibits an additional bin near 0.75.
+
+
+
+
+Figure 3: Sparsification curves on the test set (signal: −𝜎ˆ 2 ,
+mean ± std over seeds 0-2). Each curve shows the gap be-                   Figure 4: Reliability diagrams on the validation set (mean ±
+tween an IoU-ordered oracle and the model when frames                      std over seeds 0-2). The gap between each bar and the diago-
+are removed in order of decreasing spatial uncertainty. Area               nal equals the per-bin calibration error; ECE is the weighted
+under this gap is AUSE𝜎 (lower is better). IR’s Gaussian head              mean gap. All methods concentrate mass in two bins: a mid-
+is a substantially weaker localization failure predictor across            confidence cluster (≈ 0.55) from harder frames where the
+the retention range (AUSE 0.0615), reflecting its weaker spa-              detector confidence is lower, and a high-confidence cluster
+tial uncertainty signal (Table 5). All four fusion operators are           (≈ 0.95 − 1.0) from the dominant presence frames. At the
+indistinguishable (AUSE = 0.0497), confirming the near-zero                mid-confidence bin, IR is overconfident (bar below diago-
+inter-modal conflict reported in Table 2. DMS is marginally                nal), while fusion operators are underconfident (bar above
+worse (0.0517).                                                            diagonal); RGB is best calibrated there. Naive exhibits an
+                                                                           additional bin near 0.75 from missing-detection frames en-
+                                                                           coded with 𝑢 ≈ 0.5 (Table 4). DBF and ABF are identical.
+4.2    Uncertainty Quality
+The analysis further assesses how well-calibrated the fused uncer-         4.2.2 Calibration of Threshold 𝜃 cls . Table 4 reports the 𝜃 cls sweep
+tainty estimates are and whether they reliably discriminate between        results. In no configuration does applying 𝜃 cls improve over the
+correct and incorrect predictions. The three subsections below ad-         thresholdless arg max𝑐 𝑏 fused (𝑐) decision rule. The resulting Acc
+dress calibration, the operating range of 𝑢 𝑓 𝑢𝑠𝑒𝑑 , and its discrimina-   values are those reported in Table 1.
+tive power in turn.                                                           For DBF and ABF, 𝑢 fused on gate-eligible frames peaks at 0.046; for
+                                                                           Gated it peaks at 0.023. Both are below the lowest grid value 0.05. the
+4.2.1 Presence Discrimination & Calibration. Table 3 evaluates the
+                                                                           gate therefore never fires and reduces exactly to arg max𝑐 𝑏 fused (𝑐)
+fused semantic belief independently of the box output. DMS pro-
+                                                                           across all three variants and all three seeds.
+duces no fused belief and is not assessed here.
+                                                                              Naive is the sole exception: missing-detection frames enter fusion
+   Precision is uniformly high (≥0.99) across all models. The uni-
+                                                                           with 𝑢 fused ≈ 0.5, making up 4.8–13.5% of gate-eligible frames. The
+modal streams achieve higher specificity: IR reaches 0.950 on val-
+                                                                           gate fires, but yields no gain: accuracy plateaus at the arg max value
+idation and RGB 0.944 on test, whereas all four fusion operators
+                                                                           for 𝜃 cls ≥ 0.55 and degrades below it.
+cluster near 0.782 val and 0.693 test. Consequently, on balanced
+accuracy the unimodal streams lead each split (IR 0.961 val, RGB           4.2.3 Semantic vs. Spatial Uncertainty Comparison. Whereas the
+0.897 test), with the fusion group trailing at ≈0.887 val and 0.821        AUROC in Table 3 measures classification failure (presence/ab-
+test. ABF, DBF, and Naive share identical presence-discrimination          sence), here the question shifts to localization failure: among present
+Table 1: Localization performance and benchmark comparability (mean ± std over seeds 0–2). AP@0.5 and mAP@[0.5:0.95]
+are the primary detection metrics; mIoU is mean IoU over present frames; Acc is the EDTC accuracy metric included for
+                                                                                                               2
+comparability with the original thermal-only baselines (det+track); AUSE𝜎 is the sparsification error using −𝜎ˆ𝑏𝑒𝑠𝑡 (lower is
+better). Bold = best within each group per split.
+
+          Split    Type             Model           AP@0.5 ↑                mAP ↑              mIoU ↑         EDCT’s Acc ↑           AUSE𝜎 ↓
+                                    IR              0.944 ± 0.022       0.531 ± 0.014      0.765 ± 0.017      0.732 ± 0.027      0.0593 ± 0.0005
+                                    RGB             0.907 ± 0.043       0.596 ± 0.034      0.782 ± 0.033      0.730 ± 0.057      0.0443 ± 0.0011
+                                    ABF             0.960 ± 0.011       0.598 ± 0.015      0.806 ± 0.009      0.779 ± 0.020      0.0434 ± 0.0028
+                   Proposed
+            Val.
+
+
+
+
+                                    DBF             0.960 ± 0.011       0.598 ± 0.015      0.806 ± 0.009      0.779 ± 0.020      0.0434 ± 0.0028
+                   (Det-only)
+                                    Naive           0.960 ± 0.011       0.597 ± 0.016      0.806 ± 0.009      0.779 ± 0.020      0.0434 ± 0.0028
+                                    Gated           0.958 ± 0.008       0.594 ± 0.010      0.806 ± 0.009      0.779 ± 0.020      0.0434 ± 0.0029
+                                    DMS             0.959 ± 0.013†      0.604 ± 0.015†     0.804 ± 0.012      0.777 ± 0.019      0.0456 ± 0.0030
+                   Ref.             EDTC [31]       —                          —                  —                0.617                 —
+                   (Det+Track)      EDTC∗ [31]      —                          —                  —                0.634                 —
+                                    IR              0.832 ± 0.009       0.409 ± 0.003      0.664 ± 0.005      0.604 ± 0.008      0.0615 ± 0.0043
+                                    RGB             0.811 ± 0.044       0.442 ± 0.029      0.660 ± 0.033      0.598 ± 0.044      0.0503 ± 0.0049
+            Test
+
+
+
+
+                                    ABF             0.888 ± 0.007       0.470 ± 0.010      0.717 ± 0.006      0.670 ± 0.010      0.0497 ± 0.0039
+                   Proposed
+                                    DBF             0.888 ± 0.007       0.470 ± 0.010      0.717 ± 0.006      0.670 ± 0.010      0.0497 ± 0.0039
+                   (Det-only)
+                                    Naive           0.888 ± 0.007       0.469 ± 0.010      0.717 ± 0.006      0.670 ± 0.010      0.0497 ± 0.0039
+                                    Gated           0.884 ± 0.006       0.466 ± 0.008      0.717 ± 0.006      0.670 ± 0.010      0.0497 ± 0.0038
+                                    DMS             0.885 ± 0.007†      0.480 ± 0.008†     0.717 ± 0.007      0.669 ± 0.010      0.0517 ± 0.0034
+† DMS produces no fused belief; its detections are ranked by localization variance (−𝜎 2
+                                                                                     ˆ𝑏𝑒𝑠𝑡 ) rather than the Dirichlet expected probability used for all other
+rows. AP values are therefore not rank-comparable to the belief-based variants and are reported for reference only.
+
+
+Table 2: Frame taxonomy and inter-modality conflict 𝐶 =                            0.463 for fusion), with TC-Hard as the hardest condition across all
+Í       rgb ir
+  𝑗≠𝑘 𝑏 𝑗 𝑏𝑘 , computed from the per-stream beliefs entering                       methods.
+fusion (test split; values are the maximum over frames in                             Fusion attains the lowest ECE on 8 of 10 subsets. TC-Hard is
+each row, with ranges spanning seeds 0–2).                                         the worst-calibrated condition for all methods (ECE ≥ 0.141). The
+                                                                                   OC subset rests on 𝑛=2 sequences and should be read as indicative
+         Situation               Share of frames     Conflict 𝐶                    only.
+                                                                                      RGB yields the most negative 𝜌 (𝑢, IoU) on 9 of 10 subsets. Fu-
+         Both streams detect       71.5–79.1%       ≤ 1.2 × 10 −7
+                                                                                   sion is consistently weaker, with 𝜌 between −0.036 and −0.579.
+         One stream detects        16.2–21.5%             0
+                                                                                   The diagnostic 𝑢¯ shows fusion operates at a markedly lower uncer-
+         Neither detects            4.7–7.2%             —
+                                                                                   tainty scale (0.017–0.206) than either unimodal stream. IR’s 𝜌 turns
+                                                                                   positive under low illumination (+0.283).
+
+frames where the fused prediction already favors UAV, does 𝑢 fused or              4.4     Computational Efficiency
+   2
+𝜎ˆ best better predict whether localization succeeded? Table 5 reports             The analysis further evaluates whether the dual-stream architec-
+                                              2
+failure-detection AUROC for 𝑢 fused and 𝜎ˆ best  on present frames of              ture meets real-time constraints and whether the choice of fusion
+                                                                    2
+the validation set. In RGB and every multimodal configuration, 𝜎ˆ best             operator affects throughput. Table 7 reports the parameter count,
+is the stronger failure indicator (0.748 RGB, 0.739 for fusion vari-               GFLOPs, and inference speed (FPS). All variants exceed the 25 FPS
+ants), while 𝑢 fused ranges from 0.626 (DBF/ABF) to 0.676 (Gated).                 real-time threshold, with unimodal detectors achieving approxi-
+                                                     2
+The IR-only stream is the sole exception: there 𝜎ˆ best (0.560) is near-           mately 80 FPS and multimodal variants operating at approximately
+chance and 𝑢 fused (0.757) is the stronger signal, reversing the order-            38–41 FPS. The multimodal architectures approximately double
+ing seen in every other configuration.                                             the parameter count and GFLOPs relative to the unimodal streams,
+                                                                                   while inference speed remains comparable across the different fu-
+4.3    Attribute-based Robustness                                                  sion strategies.
+The analysis further examines whether uncertainty-aware fusion                     5 Discussion
+degrades more gracefully than single-modality baselines under
+challenging conditions. Table 6 reports Acc, ECE, and uncertainty–                 5.1 Detection Performance
+failure coupling for each attribute subset.                                        The analysis examines whether conflict-aware DBF improves perfor-
+   Fusion achieves the highest Acc on every attribute subset. The                  mance relative to single-stream and undiscounted fusion baselines.
+thermal-crossover tiers show a monotone decline (0.773 → 0.667 →                   The results show that fusion consistently improves localization
+Table 3: Fused-belief quality, evaluated independently of the box output. Presence-discrimination metrics use the fused semantic
+belief only (IoU-free) under heavy class imbalance (val ≈44:1, test ≈73:1 present:absent). ECE measures calibration of the belief
+values; AUROC measures failure (misclassification) discrimination. DMS produces no fused belief and is not assessed here.
+Results are mean ± std over seeds 0-2. Bold = best per column within each split.
+
+                                                                Presence discrimination                                      Uncertainty quality
+         Split Model                       Prec ↑              Recall ↑              Spec ↑            BalAcc ↑            ECE ↓            AUROC ↑
+                         IR    0.9988 ± 0.0004 0.9719 ± 0.0163 0.9497 ± 0.0195 0.9608 ± 0.0059 0.0213 ± 0.0078 0.8770 ± 0.0562
+                         RGB    0.9900 ± 0.0005 0.9451 ± 0.0423 0.8494 ± 0.0084 0.8973 ± 0.0197 0.0333 ± 0.0022 0.7777 ± 0.1320
+           Validation
+
+
+
+
+                         ABF    0.9950 ± 0.0005 0.9929 ± 0.0041 0.7820 ± 0.0192 0.8874 ± 0.0085 0.0218 ± 0.0019 0.7557 ± 0.0439
+                         DBF    0.9950 ± 0.0004 0.9929 ± 0.0041 0.7820 ± 0.0192 0.8874 ± 0.0085 0.0218 ± 0.0019 0.7558 ± 0.0439
+                         Naive 0.9950 ± 0.0004 0.9929 ± 0.0041 0.7820 ± 0.0192 0.8874 ± 0.0085 0.0305 ± 0.0097 0.7621 ± 0.0468
+                         Gated 0.9950 ± 0.0004 0.9921 ± 0.0042 0.7817 ± 0.0160 0.8873 ± 0.0070 0.0225 ± 0.0018 0.7156 ± 0.0767
+                         IR    0.9983 ± 0.0001 0.8945 ± 0.0081                   0.8907 ± 0.0092 0.8926 ± 0.0054 0.0815 ± 0.0055 0.9084 ± 0.0028
+                         RGB    0.9954 ± 0.0009 0.8509 ± 0.0550                  0.9439 ± 0.0141 0.8974 ± 0.0205 0.0574 ± 0.0202 0.9115 ± 0.0081
+                         ABF    0.9956 ± 0.0003 0.9481 ± 0.0126                  0.6930 ± 0.0221 0.8206 ± 0.0085 0.0572 ± 0.0006 0.8916 ± 0.0069
+           Test
+
+
+
+
+                         DBF    0.9956 ± 0.0003 0.9481 ± 0.0126                  0.6930 ± 0.0221 0.8206 ± 0.0085 0.0572 ± 0.0006 0.8916 ± 0.0069
+                         Naive 0.9956 ± 0.0003 0.9481 ± 0.0126                   0.6930 ± 0.0221 0.8206 ± 0.0085 0.0547 ± 0.0150 0.8919 ± 0.0060
+                         Gated 0.9956 ± 0.0003 0.9481 ± 0.0101                   0.6930 ± 0.0018 0.8206 ± 0.0070 0.0584 ± 0.0007 0.8577 ± 0.0113
+
+
+Table 4: 𝜃 cls sweep (validation). 𝑢 fused statistics on gate-eligible                        (Table 1). All fused variants also outperform the published EDTC
+frames (𝑛 ≈ 60k); ranges span seeds 0–2. For DBF, ABF and                                     (0.617) and EDTC∗ (0.634) results.
+Gated the threshold is inert (gate ≡ arg max 𝑏 fused ) and Acc                                    However, the central finding is that no fusion operator outper-
+is constant over the entire grid. For Naive the threshold is                                  forms the others. DBF is identical to ABF on every metric, and
+active but yields no gain: Acc plateaus at the arg max value                                  both match naive fusion on all decision metrics. This is structural:
+for 𝜃 cls ≥ 0.55 and degrades below it.                                                       the near-zero conflict (𝐶 ≤ 1.2 × 10−7 , Table 2) means the dis-
+                                                                                              counting factor collapses to 𝜂 ≈ 1 and DBF reduces exactly to
+        Model             median 𝑢 fused     max 𝑢 fused        𝜃 cls effect                  ABF. A second, independent collapse explains why ABF in turn
+                                                                                              matches naive fusion. ABF equals the naive mean exactly when
+        DBF                0.009–0.011          0.046             inert
+        ABF                0.009–0.011          0.046             inert                       (𝑏 𝑅𝐺𝐵 − 𝑏𝑡ℎ )(𝑢𝑅𝐺𝐵 − 𝑢𝑡ℎ ) = 0, thus when the streams carry equal
+        Gated              0.009–0.010          0.023             inert                       belief or equal uncertainty. On the both-detect frames the streams
+        Naive              0.009–0.011          0.51       active (𝜃 ★ ≥ 0.55)                are near-saturated (mean 𝑏𝑈 𝐴𝑉 ≈ 0.99 for both modalities), so
+                                                                                              𝑏 𝑅𝐺𝐵 − 𝑏𝑡ℎ ≈ 0 and ABF’s uncertainty weighting reweighs near-
+                                                                                              identical beliefs onto the same value. The maximum fused-belief gap
+Table 5: Failure-detection AUROC on the validation set, eval-                                 to naive is 3×10−3 and the two rules never disagree on the predicted
+uated per signal across all six models. Evaluation is restricted                              class. Additionally, the sparsification curves (Figure 3) confirm this
+to present frames conditioned on arg max = UAV; a failure is                                  visually: all four fusion operators overlap exactly across the full
+defined as IoU < 0.5. AUROC > 0.5 indicates the signal ranks                                  retention range. IR remains substantially worse throughout, this is
+failure frames above success frames; AUROC = 0.5 is random;                                   consistent with its outcome-insensitive Gaussian head discussed in
+AUROC < 0.5 indicates the signal ranks failures below suc-                                    Section 5.2. The near-zero conflict is not accidental, it follows from
+cesses. Bold denotes the higher AUROC per configuration.                                      two independent properties of this benchmark and its modeling
+                                                                                              choices.
+                                   Failure-detection AUROC ↑                                      The first is a dataset property: the Anti-UAV benchmark is presence-
+                                                               2
+                                                                                              dominated, with the UAV visible in approximately 94−99% of frames
+                        Model         𝑢 fused               𝜎ˆ best                           and absence segments lasting a median of 28 frames. On such a
+                        IR       0.757 ± 0.083          0.560 ± 0.015                         benchmark, when both streams detect, they tend to agree: both sur-
+                        RGB      0.657 ± 0.066          0.748 ± 0.060                         face high 𝑏𝑈 𝐴𝑉 anchors on the same target. This leaves negligible
+                                                                                              𝑏𝑏𝑔 mass for conflict to accumulate against.
+                        DBF      0.626 ± 0.062          0.739 ± 0.045
+                                                                                                  The second is a modeling choice: non-detecting streams are en-
+                        ABF      0.626 ± 0.062          0.739 ± 0.045
+                                                                                              coded as the vacuous opinion (𝑏=(0, 0), 𝑢=1). This is the correct
+                        Naive    0.635 ± 0.070          0.739 ± 0.045
+                                                                                              Subjective Logic treatment of ignorance: a stream that fails to detect
+                        Gated    0.676 ± 0.086          0.739 ± 0.045
+                                                                                              should not be interpreted as evidence for background. This prevents
+                                                                                              a temporarily blind modality from vetoing a true positive seen by
+
+performance over either modality alone across the evaluated splits
+Table 6: Attribute-based robustness on the Anti-UAV test set. Means over seeds 0-2. 𝜌 is Spearman correlation between per-frame
+𝑢 fused and IoU (more negative = uncertainty better tracks localization failure). 𝑢¯ is mean 𝑢 fused over all frames (including
+non-detections), reported as a diagnostic of each method’s uncertainty scale (not a quality metric; not scored). Best per row
+within each scored metric group in bold.
+
+                          EDTC’s Acc ↑                         ECE ↓                           𝜌 (𝑢, IoU) ↓                     𝑢¯ (diag.)
+       Attr          IR      RGB ABF/DBF              IR      RGB        ABF/DBF         IR      RGB     ABF/DBF          IR    RGB ABF/DBF
+       ALL         0.605     0.598    0.670        0.081      0.057       0.057       −0.339   −0.442         −0.288    0.126   0.211        0.073
+       TC          0.560     0.553    0.632        0.110      0.083       0.077       −0.425   −0.524         −0.347    0.156   0.247        0.092
+       FM          0.618     0.576    0.660        0.078      0.070       0.066       −0.135   −0.460         −0.242    0.101   0.200        0.066
+       SV          0.533     0.508    0.584        0.108      0.086       0.094       −0.371   −0.593         −0.381    0.181   0.325        0.129
+       LI          0.681     0.603    0.705        0.045      0.062       0.045       +0.283   −0.400         −0.036    0.035   0.129        0.017
+       LR          0.598     0.517    0.622        0.078      0.077       0.080       −0.019   −0.528         −0.190    0.088   0.274        0.062
+       OV          0.673     0.550    0.678        0.028      0.048       0.045       −0.162   −0.456         −0.215    0.120   0.313        0.096
+       OC*         0.631     0.572    0.702        0.086      0.049       0.093       −0.412   −0.458         −0.162    0.196   0.384        0.138
+       Thermal crossover by difficulty
+       TC-Easy 0.657 0.688         0.773           0.059 0.033            0.003       −0.351 −0.277           −0.077    0.106 0.082          0.017
+       TC-Mid 0.612 0.576          0.667           0.070 0.075            0.053       −0.288 −0.471           −0.255    0.102 0.215          0.060
+       TC-Hard 0.395 0.408         0.463           0.218 0.141            0.178       −0.630 −0.748           −0.579    0.288 0.428          0.206
+*OC (occlusion) contains only 𝑛=2 test sequences; values are high-variance and should be read as indicative, not conclusive.
+
+
+Table 7: Computational efficiency. Parameters and GFLOPs                           evidence against a UAV. Aligning the encoding with this distinction
+are deterministic; FPS is reported as mean ± std over seeds                        is left for future work.
+0-2 on an NVIDIA A100 GPU (Snellius).                                                  The threshold sweep (Section 4.2.2) shows the same pattern
+                                                                                   from a different angle. If conflict were meaningful, 𝑢 fused would
+    Model Params (M) GFLOPs               FPS (val)         FPS (test)             vary enough to engage the gate. Instead, 𝑢 fused on gate-eligible
+                                                                                   frames peaks at 0.046: below the lowest sweep value. So the gate
+    IR                7.95       28.40   82.56 ± 0.91      81.05 ± 4.07
+                                                                                   never fires for DBF, ABF and Gated. For Naive, the gate does fire,
+    RGB               7.95       28.40   77.16 ± 1.79      77.75 ± 1.44
+                                                                                   but only on missing-detection frames already encoded as vacuous,
+    Naive            15.89       56.80   38.39 ± 0.98      40.69 ± 0.94
+                                                                                   so it cannot improve over the arg max decision. The gate therefore
+    ABF              15.89       56.80   38.98 ± 0.70      39.30 ± 0.58
+                                                                                   adds nothing on this benchmark.
+    DBF              15.89       56.80   39.67 ± 0.07      40.01 ± 0.95
+                                                                                       The 𝜆 sweep (Section 4.1) confirms this directly. Tuning the dis-
+    DMS              15.89       56.80   39.13 ± 0.57      39.99 ± 1.21
+                                                                                   count exponent over a wide range leaves every metric unchanged,
+    Gated            15.89       56.80   38.83 ± 1.40      38.49 ± 0.82
+                                                                                   because with 𝐶 ≈ 0 the discount factor (1 − 𝐶) 𝜆 ≈ 1 for every 𝜆,
+                                                                                   making the fused opinion independent of the exponent. We there-
+                                                                                   fore retain the standard linear setting 𝜆 = 1.0 as the principled
+                                                                                   default.
+the other stream, the more dangerous error in safety-critical per-
+ception. The consequence however, is that a non-detecting stream
+contributes 𝐶 = 0 by construction, regardless of what the detect-                  5.2    Uncertainty Quality
+ing stream believes. As Table 2 shows, 16-21% of frames fall into                  The analysis further assesses the calibration of the fused uncertainty
+the one-stream-detects category, and every such frame is excluded                  estimates and their ability to reliably discriminate between correct
+from generating conflict by the encoding itself. This mechanism                    and incorrect predictions. The fused semantic uncertainty is well-
+is falsifiable on the existing dataset: routing low detector object-               calibrated but is not the system’s strongest failure detector. On
+ness into evidence for background would allow these frames to                      calibration (ECE, Table 3), fusion operators are competitive on test
+generate genuine conflict and activate the discounting step. Cru-                  (ECE 0.057 for ABF/DBF, 0.055 for Naive), outperforming IR (0.082)
+cially, this does not reintroduce the veto behavior the vacuous                    and matching RGB (0.057). DBF and ABF remain indistinguishable,
+encoding was designed to prevent (Section 3.2.1). The two cases are                consistent with the inert discounting step established in Section 5.1.
+distinct: a stream that produces no detection at all remains vacuous               On classification failure discrimination (AUROC, Table 3), unimodal
+(𝑏 = (0, 0), 𝑢 = 1) and still cannot veto the other stream, preserv-               streams marginally lead on test (IR 0.908, RGB 0.912), with fusion
+ing the safety property under genuine blindness. Only a stream                     operators close behind (ABF/DBF/Naive 0.892, Gated 0.858). The
+that does detect, but with low objectness, would contribute back-                  reliability diagrams (Figure 4) make the calibration structure visible:
+ground belief. Conflict would then arise from weak-but-present                     at the mid-confidence bin (≈ 0.55), IR is overconfident while fusion
+disagreement rather than from absence. Objectness currently only                   operators are underconfident, but all methods are well calibrated
+multiplies 𝑏𝑈 𝐴𝑉 , so it can shrink UAV belief but never constitute                at the high-confidence bin (≈ 0.95 − 1.0).
+    The failure mode this benchmark stresses is itself diagnostic. The           The attribute results reveal two directions of cross-modal com-
+failure-detection evaluation on the comparison between semantic              plementarity. IR dominates under LI (Acc 0.681 vs. RGB 0.603), as
+vs. spatial uncertainty (Table 5) is restricted to present frames on         expected from a thermal sensor’s independence from visible light.
+which the fused prediction already favors UAV, with failure defined          Yet IR’s uncertainty signal degrades in this condition: its 𝜌 (𝑢, 𝐼𝑜𝑈 )
+as IoU < 0.5. That is, the dominant error is a detected target that is       turns positive (+0.283), meaning IR assigns lower uncertainty where
+poorly localized, not a target misclassified as background. Because          localization is worse. RGB’s 𝜌 remains correctly negative (-0.400)
+the errors are localization errors rather than classification errors, a      and fusion corrects this toward zero (-0.036) while retaining IR’s
+spatial signal should naturally outperform a semantic one, which             localization advantage. IR rescues RGB on detection, RGB rescues
+is what we observe: 𝜎ˆ best 2   is the stronger failure signal for RGB and   IR on uncertainty quality. This complementarity is an averaging
+all multimodal configurations (AUROC 0.739-0.748 vs. 0.626-0.676             effect: as established in Section 5.1, the three belief-fusion operators
+for 𝑢 fused ). Calibration alone therefore overstates the usefulness of      are numerically indistinguishable on this data.
+𝑢 fused : 𝑢 fused is additionally compressed into [0.009, 0.046] on gate-        The complementarity reverses under TC-Easy, the one attribute
+eligible frames (Table 4) for fusion configurations, further limiting        where RGB leads IR on Acc (0.688 vs 0.657). When the drone’s
+its discriminative range [24].                                               thermal signature blends with its background but its visual appear-
+    However, the IR-only configuration reverses this ordering (𝑢 fused       ance remains distinct, RGB carries localization. Across TC tiers the
+             2
+0.757, 𝜎ˆ best   0.560, Table 5) despite competitive detection perfor-       picture is not monotone for the unimodal streams: at TC-Mid IR
+mance (Table 1). Following a similar diagnostic approach of He               recovers above RGB (0.612 vs. 0.576), suggesting the relationship
+et al. [12], we examine the 𝜎ˆ best  2    distributions conditioned on lo-   between crossover severity and modality advantage is non-linear.
+calization outcome (Appendix B): IR success and failure frames               At TC-Hard both streams collapse similarly (0.395 vs. 0.408) and
+have similar 𝜎ˆ best 2  distributions (mean 0.022 vs. 0.030), while RGB      fusion provides only marginal improvement (0.463). This is con-
+distributions are more clearly separated (mean 0.025 vs. 0.050). IR’s        sistent with the near-zero conflict structure: when both streams
+Gaussian head assigns similar variance regardless of whether the             fail together, fusion has no corrective signal. IR leads RGB on most
+localization succeeded or failed. A possible explanation is the lower        other attributes, with the largest gap under OV (0.673 vs 0.550) and
+spatial resolution of the thermal sensor (640 × 512 vs. 1920 × 1080):        LR (0.598 vs. 0.517). The two conditions discussed above (LI and
+smaller targets occupy fewer pixels, potentially leaving the head            TC) are the clearest cases where the direction of complementarity
+with less signal to work with. However, a supplementary analysis             is theoretically interpretable. For the remaining attributes (OV, LR,
+stratified by target size (Appendix B) rules this out: the gap between       SV), IR leads without a mechanism that the data here isolates. Es-
+IR and RGB remains constant across small, medium and large tar-              tablishing the direction of complementarity for the other attributes
+get groups. A more likely cause is the well-documented texture               would require controlled degradation rather than observational
+asymmetry between modalities: RGB provides rich texture and                  attribute subsets.
+color detail, whereas thermal images primarily convey structural                 Beyond these two conditions, the one counter-trend is uncertainty-
+contours [5, 27]. Since a Gaussian head learns to associate varia-           failure coupling: RGB yields the sharpest 𝜌 on 9 of 10 subsets, with
+tion with localization error, the weaker texture signal in thermal           fusion consistently weaker. We believe this is a scale effect: fusion
+images leaves it outcome-insensitive. Which specific thermal prop-           operates at a compressed 𝑢¯ relative to either unimodal stream, and
+erty drives this (contrast, edge sharpness or other factors) requires        since streams agree on nearly every frame (𝐶 ≈ 0, Section 4.1),
+controlled ablation and is left for future work.                             the fused uncertainty collapses into a narrow band whose range
+    The weaker specificity of fusion operators reflects the same             restriction weakens the observed 𝜌 [24]. That fusion is simultane-
+low-conflict structure identified in Section 5.1: under the vacuous          ously best-calibrated on most subsets confirms 𝑢 fused is reliable but
+miss-encoding, a non-detecting stream pulls the fused belief toward          compressed.
+UAV on presence-dominated data, making the system less willing
+to predict absence. This is the correct safety-critical behavior under       5.4    Computational Efficiency
+ignorance, but reduces specificity as a side effect. One caveat specific
+                                                                             The analysis further evaluates whether the dual-stream architecture
+to calibration: on a presence-dominated benchmark, a model that is
+                                                                             satisfies real-time constraints and whether the choice of fusion op-
+confidently correct most of the time will appear well-calibrated by
+                                                                             erator influences throughput. The cost of multimodal perception is
+construction. ECE scores should therefore be interpreted alongside
+                                                                             essentially the cost of running a second stream: throughput roughly
+the specificity results, which expose the minority-class behavior
+                                                                             halves as parameters and GFLOPs double, yet every variant stays
+(absent frames) that overall ECE hides.
+                                                                             above the 25 FPS target. The choice of fusion rule adds negligible
+                                                                             cost, meaning DBF can be adopted without overhead penalty even
+5.3    Robustness                                                            on data where its discounting step has no effect.
+The analysis further examines whether uncertainty-aware fusion
+degrades more gracefully than single-modality baselines across the           5.5    Detection-Only vs. Detect-Track
+evaluated attribute subsets. It does, leading Acc on all attribute           A secondary outcome of the architecture decision in Section 3.2,
+subsets and holding its ECE calibration advantage on 8 of 10 sub-            where the detection-only configuration is adopted as the main setup,
+sets (Table 6). The monotone decline in fused Acc across thermal-            is that it matches or exceeds the detect-track variant described in
+crossover tiers confirms TC severity drives the hardest residual             Appendix C. Although this comparison is not a primary focus of the
+failures.                                                                    study, it is relevant because detect-track collaboration constitutes
+the central mechanism of the EDTC system extended in this work.          via Discounted Belief Fusion and asked what impact uncertainty-
+Two explanations are consistent with this outcome.                       aware fusion has on predictive performance, calibration, robustness,
+    First, in EDTC the evidential head functions as a post-hoc verifi-   and efficiency.
+cation module: after the corner head produces a bounding box, the           Fusion consistently outperforms either single stream in detec-
+head crops the predicted box’s contents and attends against a tem-       tion performance, achieving a test Acc of 0.670 compared with
+plate, directly observing whether the tracked region still resembles     0.604 for IR and 0.598 for RGB, and across all evaluated attribute
+the target. In our proposed detect+track framework with SiamCAR          subsets, with IR performing better under low illumination and RGB
+[11], the evidential head was instead integrated into SiamCAR’s          under thermal crossover. The fused uncertainty is well-calibrated,
+classification branch, producing per-position target/background          with an ECE of 0.057, although spatial variance provides stronger
+scores aggregated by peak-picking. When the tracker drifts, the          discrimination of localization failures (AUROC 0.739 vs. 0.626). The
+peak score remains high at the drifted location, whereas EDTC’s          dual-stream architecture satisfies real-time constraints at 38–41
+verification head would see the drifted content directly and return      FPS, with no measurable throughput penalty associated with the
+low confidence. The near-zero collapse of 𝑏 𝑓 𝑢𝑠𝑒𝑑 (𝑈 𝐴𝑉 ) across all    choice of fusion operator. However, DBF, ABF, and naive averaging
+TRACK configurations (Appendix C.2.2, Figures 7-9, Subfigure (d)),       are indistinguishable across all evaluated metrics. This represents a
+is consistent with this account, though a direct comparison between      structural finding rather than a deficiency of the operator: near-zero
+the two head designs is required to establish it conclusively.           conflict follows jointly from the benchmark’s presence-dominance
+    Second, the detect-track paradigm derives its value from recov-      and the vacuous encoding of non-detecting streams, both of which
+ering targets after genuine absence-reappearance events. This is         suppress disagreement by construction. Overall, uncertainty-aware
+evidenced by the EDTC paper’s own ablation, where YOLO alone             multimodal fusion reliably improves localization and robustness
+(0.392 Acc) outperforms YOLO + tracker without the evidential            over single-stream baselines, while distinguishing the benefits of
+head (0.352 Acc) on AntiUAV600. The tracker propagates false posi-       conflict-aware operators requires benchmarks exhibiting genuine
+tives until the evidential head suppresses them [31]. Anti-UAV is        cross-modal disagreement.
+presence-dominated (UAV present in ≈ 94 − 99% of frames, median             Future Work. The most promising path forward is routing
+absence of 28 frames), leaving few absence-reappearance events for       low detector objectness into background belief on detected frames,
+a tracker to benefit from. The argument does not require any defi-       while leaving true non-detections vacuous. This would activate
+ciency in SiamCAR specifically: even an optimal tracker would have       DBF’s discounting on weak detections without reintroducing the
+limited room to improve over detection-only when absence seg-            veto behavior the vacuous encoding was designed to prevent.
+ments are rare and brief. Disentangling these two factors would re-
+quire either an implementation mirroring EDTC’s verification-head
+design, or evaluation on a dataset with longer and more frequent
+absence segments.
+
+5.6    Limitations
+Generalizability. The null result for DBF is conditional on two
+compounding properties: the benchmark’s near-universal UAV pres-
+ence leaves both streams agreeing on nearly every frame, and the
+vacuous encoding of non-detecting streams forces conflict to zero
+on any frame where one stream fails to detect (Section 5.1). Whether
+DBF differentiates itself under stronger modality asymmetry or with
+objectness-informed background belief on weak detections remains
+untested. Validity. The comparison against EDTC and EDTC* is
+indicative only, as those are thermal-only detect-track systems.
+ECE should be interpreted alongside specificity results (Table 3):
+on a presence-dominated benchmark, a confidently correct model
+appears well-calibrated by construction. Attribute-level comple-
+mentarity claims cannot be isolated without controlled modality
+degradation. Reliability. The OC subset contains only 𝑛=2 test
+sequences. Detect-track results (Appendix C) are single-seed under
+a preliminary protocol not directly comparable to Table 1. Scala-
+bility. Efficiency measurements are A100-specific. The dual-stream
+overhead may bottleneck on edge hardware.
+
+6     Conclusion
+Existing multimodal anti-UAV systems fuse RGB and thermal streams
+deterministically, leaving them unable to express doubt when streams
+disagree. This paper extended EDTC to RGB-Thermal perception
+A    List of Abbreviations
+
+                                      Abbreviation      Definition
+                                      Task & Dataset
+                                      UAV               Unmanned Aerial Vehicle
+                                      IR                Infrared
+                                      RGB               Red-Green-Blue
+                                      TC                Thermal Crossover
+                                      FM                Fast Motion
+                                      SV                Scale Variation
+                                      LI                Low Illumination
+                                      LR                Low Resolution
+                                      OV                Out-of-View
+                                      OC                Occlusion
+                                      Framework & Methods
+                                      EDTC           Evidential Detection and Tracking Collaboration
+                                      EDL            Evidential Deep Learning
+                                      DBF            Discounted Belief Fusion
+                                      ABF            Averaging Belief Fusion
+                                      DMS            Dynamic Modality Selection
+                                      DST            Dempster-Shafer Theory
+                                      NMS            Non-Maximum Suppression
+                                      Evaluation Metrics
+                                      IoU              Intersection over Union
+                                      mIoU             Mean Intersection over Union
+                                      AP               Average Precision
+                                      mAP              Mean Average Precision
+                                      Acc              EDTC Accuracy metric
+                                      ECE              Expected Calibration Error
+                                      AUROC            Area Under the Receiver Operating Characteristic curve
+                                      AUSE             Area Under the Sparsification Error curve
+                                      FPS              Frames Per Second
+                                      GFLOPs           Giga Floating-Point Operations per Second
+                                      Technical Terms
+                                      ReLU              Rectified Linear Unit
+                                      KL                Kullback-Leibler (divergence)
+                                      NLL               Negative Log-Likelihood
+                                      MLP               Multi-Layer Perceptron
+                                      SOTA              State of the Art
+                                       Table 8: List of abbreviations used throughout this paper.
+
+
+
+
+B    Spatial Uncertainty Discriminability Analysis
+                                                         2
+This appendix investigates why IR’s spatial variance 𝜎ˆ best is a near-chance failure detector (AUROC 0.560) while RGB’s is strong (AUROC
+0.748), despite IR being competitive on localization metrics (Table 1). The analysis uses detected present frames from the validation set,
+pooled across seeds 0–2. A frame counts as a success if 𝐼𝑜𝑈 ≥ 0.5 and as a failure if 0 < 𝐼𝑜𝑈 < 0.5. Frames where no detection was made are
+excluded.
+                                                                     2
+    Distribution analysis Figure 5 shows the distribution of log 𝜎ˆ best separately for success and failure frames, for IR (left) and RGB (right).
+For RGB, failure frames have clearly higher variance than success frames (mean 0.050 vs. 0.025). The head assigns more uncertainty when
+it localizes poorly. For IR, the two distributions are nearly on top of each other (mean 0.030 vs. 0.022). The head assigns similar variance
+regardless of whether the localization was good or bad. The overlap coefficient (OVL) in the figure title quantifies this: it measures the
+fraction of shared area between the two distributions, where 1.0 means completely indistinguishable and 0.0 means perfectly separated. IR’s
+OVL of 0.800 confirms the distributions are nearly identical. RGB’s OVL of 0.552 confirms they are meaningfully separated.
+    Size stratification analysis A natural concern is that IR’s outcome-insensitive variance is simply because IR frames have lower spatial
+resolution (640 × 512𝑣𝑠.1920 × 1080), leaving fewer pixels per target for the Gaussian head to work with. To test this, Table 9 stratifies
+frames into three equal-sized groups by target size (small, medium, large) and reports the overlap coefficient (OVL) and AUROC per group,
+separately for IR and RGB. If resolution were the cause, the gap between IR and RGB would shrink for larger targets where IR has more pixels.
+Instead, the gap stays constant across all three size groups (OVL difference approximately +0.29 for each group). IR’s outcome-insensitive
+variance is therefore not explained by target size or sensor resolution. What specific property of thermal imagery is responsible remains an
+open question.
+
+
+
+
+                                 2
+Figure 5: Distribution of log 𝜎ˆ best conditioned on localization outcome (success: 𝐼𝑜𝑈 ≥ 0.5, failure: 0 < 𝐼𝑜𝑈 < 0.5) for IR-only (left)
+and RGB-only (right) configurations, pooled across seeds 0–2 on the validation set. IR shows heavily overlapping distributions
+(overlap coefficient 0.800, AUROC 0.598), while RGB shows clearly separated distributions (overlap 0.552, AUROC 0.760). The
+contrast confirms that IR’s Gaussian head produces outcome-insensitive variance, explaining the reversal of the spatial vs.
+semantic uncertainty ordering observed in Table 5.
+
+
+                                                                               2
+Table 9: Target-size-stratified discriminability of the spatial uncertainty 𝜎ˆ best for the IR-only and RGB-only detectors, on detected
+present frames (IoU > 0; success: IoU ≥ 0.5, failure: 0 < IoU < 0.5), validation set, seeds 0–2 pooled. Frames are divided into three
+equal-sized groups by normalized predicted target size (𝑤 ·ℎ)/𝐴frame , with group boundaries computed per modality. OVL is
+                                             2
+the histogram overlap coefficient of log 𝜎ˆ best between the success and failure distributions (1 = indistinguishable, 0 = disjoint);
+                  2
+AUROC scores 𝜎ˆ best  as a failure predictor. The IR−RGB gap is constant across sizes, isolating the thermal modality rather than
+target size as the cause.
+
+                                Modality   Bin        Size range   𝑛 succ   𝑛 fail      2
+                                                                                     𝜎¯ succ      2
+                                                                                               𝜎¯ fail   OVL     AUROC
+                                                       (×10 −3 )
+                                           small      0.73–3.81    57476    1076     0.023     0.033     0.836   0.606
+                                IR         medium     3.81–5.40    58111    526      0.023     0.029     0.821   0.580
+                                           large      5.40–30.4    57855    516      0.022     0.028     0.729   0.619
+                                           small      0.23–2.52    53663    1272     0.031     0.059     0.543   0.752
+                                RGB        medium     2.52–4.74    54488    452      0.022     0.026     0.527   0.647
+                                           large      4.74–26.1    54579    233      0.020     0.041     0.465   0.824
+
+
+C Full Detect-Track Architecture
+C.1 Methodology
+The detect-track configuration follows the same dual-stream evidential pipeline as the main framework (Section 3), with three differences.
+Figure 6 provides a high-level overview of the architecture.
+   Architecture. A local tracking branch is added alongside the global detection branch. EDTC’s transformer-based tracker is replaced by
+SiamCAR [11], an anchor-free Siamese tracker with a ResNet-50 backbone, equipped with the same evidential and Gaussian heads as the
+detection branch. The evidential head is integrated into SiamCAR’s classification branch; the frame-level opinion is read at the peak position
+of the resulting score map.
+   Tracking training. Each modality’s SiamCAR tracker is initialised from a checkpoint pretrained on VID, YOUTUBEBB, DET, COCO,
+GOT-10k, and LaSOT, then fine-tuned on the Anti-UAV training split using standard SiamCAR training (𝜆1 =1, 𝜆2 =3) for 20 epochs. The
+evidential framework is added in the same two-stage protocol as detection: Stage 1 trains Gaussian heads for 30 epochs (SGD, lr 10−4 , weight
+decay 10−4 , 𝜆var =0.1); Stage 2 trains the evidential head for 40 epochs (lr 10−4 , cosine-annealed, 𝜆evi =1.0), with KL regularisation annealed
+from 0 to 1 over the first 10 epochs.
+     Switching and threshold calibration. The uncertainty-gated output decision is replaced by a full state-transition mechanism: the system
+initializes tracking on a confident detection and reverts to detection when tracking confidence falls. This requires four thresholds rather
+than one: 𝜃 cls_det and 𝜃 loc_det govern the detection-to-tracking transition; 𝜃 cls_trk and 𝜃 loc_trk govern tracking maintenance. All four require
+𝑏 𝑓 𝑢𝑠𝑒𝑑 (UAV) > 𝑏 𝑓 𝑢𝑠𝑒𝑑 (bg) as an additional class condition. Because joint grid search over four thresholds is computationally intractable,
+thresholds are calibrated from a single inference pass: the 95th percentile of 𝑢 fused and 𝜎ˆ best    2  on frames where tracking was successfully
+initiated or maintained yields one threshold per signal per branch state, confirmed by a ±0.1 sensitivity analysis around each derived value.
+
+
+
+
+Figure 6: Multimodal uncertainty-aware detection-tracking framework. Both the global detection branch (YOLOv5s) and
+local tracking branch (SiamCAR) process RGB and infrared streams independently, each producing per-modality semantic
+uncertainty via an evidential head and spatial uncertainty via a Gaussian head. Semantic predictions are aggregated across
+modalities via Discounted Belief Fusion (DBF). Spatial predictions are resolved by selecting the bounding box from the lower-
+uncertainty modality (Dynamic Modality Selection). State-dependent switching between detection and tracking requires both
+                                    2 ) confidence to satisfy their respective thresholds simultaneously.
+semantic (𝑢 fused ) and spatial (𝜎ˆ best
+
+
+C.2     Results & Discussion
+C.2.1 Localization Performance. The results in this appendix were obtained under a preliminary protocol that differs from the main setup in
+two respects. First, the frame-level YOLO opinion was computed by mean aggregation over all anchors rather than at the maximum-confidence
+                                                                                                                              Í
+NMS survivor. Second, non-detecting frames were encoded as (𝑏𝑏𝑔 =1, 𝑢=1), which violates the Subjective Logic constraint 𝑘 𝑏𝑘 + 𝑢 = 1
+and produces undefined behavior in the fusion equations; the final framework uses the vacuous opinion (𝑏𝑈 𝐴𝑉 =𝑏𝑏𝑔 =0, 𝑢=1) instead. Both
+deviations disproportionately affect the detect-track branch, so the qualitative finding that detection-only matches or exceeds detect-track,
+is unlikely to reverse under the corrected protocol. Under this preliminary protocol, the DBF detect-track variant (Acc 0.797) nominally
+exceeds IR detector-only (Acc 0.771). This reflects the cross-modality comparison rather than a genuine detect-track advantage, since within
+the same modality DBF detector-only (Acc 0.802) still exceeds DBF detect-track. The absolute numbers are not directly comparable to Table 1
+and should be read as indicative only.
+C.2.2 Switching Signal Separability. This appendix complements Section 5.5 by providing per-frame histograms of the three candidate
+                                     2 ,𝑢
+switching signals (𝑏 fused (UAV), 𝜎ˆ best   fused ) on the validation set. Figures are organised by modality: Figure 7 (IR-only), Figure 8 (RGB-only),
+and Figure 9 (DBF). Each figure separates successes (IoU ≥ 10−5 , green) from failures (IoU = 0, red) and shows both switching states (DETECT,
+TRACK). Dashed lines indicate the operational thresholds used at evaluation.
+   The key pattern visible across all three modalities is the near-zero collapse of 𝑏 fused (UAV) in the TRACK rows, consistent with the drift
+argument discussed in Section 5.5. 𝜎ˆ best2    remains the more reliable failure signal across both states and all modalities.
+    (a) DETECT – 𝑏 uav (AUROC = 0.660)                    2
+                                            (b) DETECT – 𝜎best (AUROC = 0.665)      (c) DETECT – 𝑢 fused (AUROC = 0.341)
+
+
+
+
+    (d) TRACK – 𝑏 uav (AUROC = 0.512)                    2
+                                            (e) TRACK – 𝜎best (AUROC = 0.703)       (f) TRACK – 𝑢 fused (AUROC = 0.492)
+
+Figure 7: IR-only configuration. Histograms of the three candidate switching signals across DETECT (top row) and TRACK
+(bottom row) modes on the validation set. Each subcaption reports the AUROC of the signal as a failure predictor.
+
+
+
+
+    (a) DETECT – 𝑏 uav (AUROC = 0.846)                    2
+                                            (b) DETECT – 𝜎best (AUROC = 0.930)      (c) DETECT – 𝑢 fused (AUROC = 0.151)
+
+
+
+
+    (d) TRACK – 𝑏 uav (AUROC = 0.539)                    2
+                                            (e) TRACK – 𝜎best (AUROC = 0.867)       (f) TRACK – 𝑢 fused (AUROC = 0.234)
+
+Figure 8: RGB-only configuration. Histograms of the three candidate switching signals across DETECT (top row) and TRACK
+(bottom row) modes on the validation set. Each subcaption reports the AUROC of the signal as a failure predictor.
+Table 10: Best-run Acc per method under the preliminary detect-track protocol (validation set, seed 0). Each row is the best
+threshold configuration from a sequential calibration sweep; intermediate runs are not shown. The detector-only rows use the
+same protocol for direct comparability. Neither group is comparable to Table 1, which uses the corrected protocol.
+
+                                              Configuration   Method       Acc
+                                                              IR only     0.756
+                                              Detect-track    RGB only    0.714
+                                                              DBF         0.797
+                                                              IR only     0.771
+                                              Detector-only   RGB only    0.811
+                                                              DBF         0.802
+
+
+
+
+    (a) DETECT – 𝑏 uav (AUROC = 0.777)                      2
+                                              (b) DETECT – 𝜎best (AUROC = 0.867)       (c) DETECT – 𝑢 fused (AUROC = 0.234)
+
+
+
+
+    (d) TRACK – 𝑏 uav (AUROC = 0.469)                      2
+                                              (e) TRACK – 𝜎best (AUROC = 0.581)         (f) TRACK – 𝑢 fused (AUROC = 0.589)
+
+Figure 9: DBF configuration. Histograms of the three candidate switching signals across DETECT (top row) and TRACK (bottom
+row) modes on the validation set. Each subcaption reports the AUROC of the signal as a failure predictor.
+References
+ [1] Ildi Alla, Selma Yahia, and Valeria Loscri. 2025. TRIDENT: Tri-modal Real-time Intrusion Detection Engine for New Targets. Computers & Security 159 (2025), 104676.
+     doi:10.1016/j.cose.2025.104676
+ [2] Karim Anwar and Seyed Sahand Mohammadi Ziabari. 2025. Attention to the Branches: A Comparative Analysis of FairMOT with Transformers on Fish Dataset. In Multi-
+     disciplinary Trends in Artificial Intelligence: 17th International Conference, MIWAI 2024, Pattaya, Thailand, November 11–15, 2024, Proceedings, Part I (Lecture Notes in Computer
+     Science, Vol. 15431). Springer, 64–76. doi:10.1007/978-981-96-0692-4_6
+ [3] Tadas Baltrušaitis, Chaitanya Ahuja, and Louis-Philippe Morency. 2019. Multimodal Machine Learning: A Survey and Taxonomy. IEEE Transactions on Pattern Analysis and
+     Machine Intelligence 41, 2 (2019), 423–443. doi:10.1109/TPAMI.2018.2798607
+ [4] Grigor Bezirganyan, Sana Sellami, Laure Berti-Équille, and Sébastien Fournier. 2025. Multimodal Learning with Uncertainty Quantification Based on Discounted Belief Fusion.
+     In Proceedings of the 28th International Conference on Artificial Intelligence and Statistics (AISTATS) (Proceedings of Machine Learning Research, Vol. 258). PMLR, 3142–3150.
+     https://proceedings.mlr.press/v258/bezirganyan25a.html
+ [5] Fuqin Deng, Hua Feng, Mingjian Liang, Hongmin Wang, Yong Yang, Yuan Gao, Junfeng Chen, Junjie Hu, Xiyue Guo, and Tin Lun Lam. 2021. FEANet: Feature-Enhanced
+     Attention Network for RGB-Thermal Real-Time Semantic Segmentation. In 2021 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS). 4467–4473.
+     doi:10.1109/IROS51168.2021.9636084
+ [6] Yifei Dong, Fengyi Wu, Sanjian Zhang, Guangyu Chen, Yuzhi Hu, Masumi Yano, Jingdong Sun, Siyu Huang, Feng Liu, Qi Dai, and Zhi-Qi Cheng. 2025. Securing the Skies: A
+     Comprehensive Survey on Anti-UAV Methods, Benchmarking, and Future Directions. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+     Workshops (CVPRW). 6725–6739. doi:10.1109/CVPRW67362.2025.00663
+ [7] Yarin Gal and Zoubin Ghahramani. 2016. Dropout as a Bayesian Approximation: Representing Model Uncertainty in Deep Learning. In Proceedings of the 33rd International
+     Conference on Machine Learning (Proceedings of Machine Learning Research, Vol. 48). PMLR, 1050–1059. https://proceedings.mlr.press/v48/gal16.html
+ [8] Junyu Gao, Mengyuan Chen, Liangyu Xiang, and Changsheng Xu. 2026. A Comprehensive Survey on Evidential Deep Learning and Its Applications. IEEE Transactions on
+     Pattern Analysis and Machine Intelligence 48, 3 (2026), 2118–2138. doi:10.1109/TPAMI.2025.3625258
+ [9] Yonatan Geifman and Ran El-Yaniv. 2017. Selective Classification for Deep Neural Networks. In Advances in Neural Information Processing Systems, Vol. 30.
+[10] Chuan Guo, Geoff Pleiss, Yu Sun, and Kilian Q. Weinberger. 2017. On Calibration of Modern Neural Networks. In Proceedings of the 34th International Conference on Machine
+     Learning (Proceedings of Machine Learning Research, Vol. 70). PMLR, 1321–1330. https://proceedings.mlr.press/v70/guo17a.html
+[11] Dongyan Guo, Jun Wang, Ying Cui, Zhenhua Wang, and Shengyong Chen. 2020. SiamCAR: Siamese Fully Convolutional Classification and Regression for Visual Tracking. In
+     Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR). 6269–6277.
+[12] Yihui He, Chenchen Zhu, Jianren Wang, Marios Savvides, and Xiangyu Zhang. 2019. Bounding Box Regression with Uncertainty for Accurate Object Detection. In Proceedings
+     of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR). 2888–2897.
+[13] Dan Hendrycks and Kevin Gimpel. 2017. A Baseline for Detecting Misclassified and Out-of-Distribution Examples in Neural Networks. In International Conference on Learning
+     Representations (ICLR). https://openreview.net/forum?id=Hkg4TI9xl
+[14] Eddy Ilg, Özgün Çiçek, Silvio Galesso, Aaron Klein, Osama Makansi, Frank Hutter, and Thomas Brox. 2018. Uncertainty Estimates and Multi-Hypotheses Networks for Optical
+     Flow. In Proceedings of the European Conference on Computer Vision (ECCV). 652–667.
+[15] Nan Jiang, Kuiran Wang, Xiaoke Peng, Xuehui Yu, Qiang Wang, Junliang Xing, Guorong Li, Guodong Guo, Qixiang Ye, Jianbin Jiao, Jian Zhao, and Zhenjun Han. 2023.
+     Anti-UAV: A Large-Scale Benchmark for Vision-Based UAV Tracking. IEEE Transactions on Multimedia 25 (2023), 486–500. doi:10.1109/TMM.2021.3128047
+[16] Tianzhe Jiao, Chaopeng Guo, Xiaoyue Feng, Yuming Chen, and Jie Song. 2024. A Comprehensive Survey on Deep Learning Multi-Modal Fusion: Methods, Technologies and
+     Applications. Computers, Materials & Continua 80, 1 (2024), 1–35. doi:10.32604/cmc.2024.053204
+[17] Audun Jøsang, Dongxia Wang, and Jie Zhang. 2017. Multi-source fusion in subjective logic. In 2017 20th International Conference on Information Fusion (Fusion). 1–8.
+     doi:10.23919/ICIF.2017.8009820
+[18] Zsófia Katona, Seyed Sahand Mohammadi Ziabari, and Fatemeh Karimi Nejadasl. 2025. MARINE: A Computer Vision Model for Detecting Rare Predator-Prey Interactions in
+     Animal Videos. In Big Data and Artificial Intelligence: 12th International Conference, BDA 2024, Hyderabad, India, December 17–20, 2024, Proceedings (Lecture Notes in Computer
+     Science, Vol. 15526). Springer, 183–199. doi:10.1007/978-3-031-81821-9_11
+[19] Balaji Lakshminarayanan, Alexander Pritzel, and Charles Blundell. 2017. Simple and Scalable Predictive Uncertainty Estimation Using Deep Ensembles. In Advances in Neural
+     Information Processing Systems, Vol. 30. 6402–6413.
+[20] Mauro Larrat and Claudomiro Sales. 2025. A Multimodal Transformer Approach for UAV Detection and Aerial Object Recognition Using Radar, Audio, and Video Data.
+     arXiv:2511.15312 [cs.CV] https://arxiv.org/abs/2511.15312
+[21] Zongzhen Liu, Hui Luo, Zhixing Wang, Yuxing Wei, Haorui Zuo, and Jianlin Zhang. 2025. Cross-modal Offset-guided Dynamic Alignment and Fusion for Weakly Aligned UAV
+     Object Detection. arXiv:2506.16737 [cs.CV] https://arxiv.org/abs/2506.16737
+[22] Vijay Janapa Reddi, Christine Cheng, David Kanter, Peter Mattson, Guenther Schmuelling, Carole-Jean Wu, Brian Anderson, Maximilien Breughe, Mark Charlebois, William
+     Chou, Ramesh Chukka, Cody Coleman, Sam Davis, Pan Deng, Greg Diamos, Jared Duke, Dave Fick, J. Scott Gardner, Itay Hubara, Sachin Idgunji, Thomas B. Jablin, Jeff Jiao,
+     Tom St. John, Pankaj Kanwar, David Lee, Jeffery Liao, Anton Lokhmotov, Francisco Massa, Peng Meng, Paulius Micikevicius, Colin Osborne, Gennady Pekhimenko, Arun
+     Tejusve Raghunath Rajan, Dilip Sequeira, Ashish Sirasao, Fei Sun, Hanlin Tang, Michael Thomson, Frank Wei, Ephrem Wu, Lingjie Xu, Koichi Yamada, Bing Yu, George Yuan,
+     Aaron Zhong, Peizhao Zhang, and Yuchen Zhou. 2020. MLPerf Inference Benchmark. In 2020 ACM/IEEE 47th Annual International Symposium on Computer Architecture (ISCA).
+     446–459. doi:10.1109/ISCA45697.2020.00045
+[23] Joseph Redmon, Santosh Divvala, Ross Girshick, and Ali Farhadi. 2016. You Only Look Once: Unified, Real-Time Object Detection. In Proceedings of the IEEE Conference on
+     Computer Vision and Pattern Recognition (CVPR). 779–788. doi:10.1109/CVPR.2016.91
+[24] Paul Sackett and Hyuckseung Yang. 2000. Correction for Range Restriction: An Expanded Typology. Journal of Applied Psychology 85 (02 2000), 112–118. doi:10.1037/0021-
+     9010.85.1.112
+[25] Murat Sensoy, Lance Kaplan, and Melih Kandemir. 2018. Evidential Deep Learning to Quantify Classification Uncertainty. In Advances in Neural Information Processing Systems,
+     Vol. 31.
+[26] Rajendra Srivastava. 2022. Dempster-Shafer Theory of Belief Functions: A Language for Managing Uncertainties in the Real-World Problems. International Journal of Finance,
+     Entrepreneurship & Sustainability (08 2022). doi:10.56763/ijfes.v1i.30
+[27] Yuxiang Sun, Weixun Zuo, and Ming Liu. 2019. RTFNet: RGB-Thermal Fusion Network for Semantic Segmentation of Urban Scenes. IEEE Robotics and Automation Letters 4, 3
+     (July 2019), 2576–2583. doi:10.1109/LRA.2019.2904733
+[28] Rens W. van der Heijden, Henning Kopp, and Frank Kargl. 2018. Multi-Source Fusion Operations in Subjective Logic. arXiv:1805.01388 [cs.AI] https://arxiv.org/abs/1805.01388
+[29] Shenghai Yuan, Yizhuo Yang, Thien Hoang Nguyen, Thien-Minh Nguyen, Jianfei Yang, Fen Liu, Jianping Li, Han Wang, and Lihua Xie. 2024. MMAUD: A Comprehensive
+     Multi-Modal Anti-UAV Dataset for Modern Miniature Drone Threats. In 2024 IEEE International Conference on Robotics and Automation (ICRA). 2745–2751. doi:10.1109/
+     ICRA57147.2024.10610957
+[30] Jie Zhao, Jingshu Zhang, Dongdong Li, and Dong Wang. 2022. Vision-Based Anti-UAV Detection and Tracking. IEEE Transactions on Intelligent Transportation Systems 23, 12
+     (2022), 25323–25334. doi:10.1109/TITS.2022.3177627
+[31] Xue-Feng Zhu, Tianyang Xu, Jian Zhao, Jia-Wei Liu, Kai Wang, Gang Wang, Jianan Li, Qiang Wang, Lei Jin, Zhu Zheng, Junliang Xing, and Xiao-Jun Wu. 2023. Evidential
+     Detection and Tracking Collaboration: New Problem, Benchmark and Algorithm for Robust Anti-UAV System. arXiv:2306.15767 [cs.CV] doi:10.48550/arXiv.2306.15767
+

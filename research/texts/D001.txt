@@ -1,0 +1,1200 @@
+                                             Evidential Deep Learning for Multi-Modal Anti-UAV Detection
+                                                       Dmitry Golovchits                      Seyed Sahand Mohammadi                       Ali Mohammed Mansoor
+                                                   University of Amsterdam                             Ziabari∗                                   Alsahag
+                                                Amsterdam, The Netherlands                        University of Amsterdam                   University of Amsterdam
+                                               dmitry.golovchits@student.uva.nl                 Amsterdam, The Netherlands                 Amsterdam, The Netherlands
+                                                                                               s.s.mohammadiziabari@uva.nl                   a.m.m.alsahag@uva.nl
+
+                                         Abstract                                                                [3]. Multi-modal fusion improves robustness by combining comple-
+                                         Anti-UAV systems increasingly fuse multiple sensors, yet their de-      mentary sensors, but most existing methods use learned gating or
+                                         tection heads provide no per-modality reliability signal. This study    attention without an explicit per-sensor reliability model. A recent
+                                         evaluates whether evidential deep learning (EDL) heads, Dempster-       RGB–thermal extension of EDTC instead introduced evidential per-
+arXiv:2609.01742v2 [cs.CV] 13 Oct 2026
+
+
+
+
+                                         Shafer (DS) evidence fusion, and uncertainty-driven temporal sen-       stream uncertainty with conflict-discounted belief fusion; however,
+                                         sor gating improve anti-UAV detection, through a controlled abla-       its conflict-aware fusion was empirically indistinguishable from
+                                         tion on three benchmarks: thermal tracking (AntiUAV600), RGB-           undiscounted averaging on the Anti-UAV benchmark because inter-
+                                         audio-RF classification (TRIDENT), and RGB-IR tracking (MM-             modal conflict was nearly absent [27]. This leaves open whether
+                                         UAV). EDL heads improve classification accuracy over retrained sig-     evidential fusion generalises across sensor combinations and task
+                                         moid baselines in E2 (+4.8 pp, surviving a clip-clustered bootstrap,    levels, and whether uncertainty can support practical sensor gating
+                                         one-sided 𝑝 = 0.011) but not tracking accuracy in E1, where they        rather than only confidence reporting.
+                                         increase the boxes output on target-absent frames. The remaining           This study proposes EviDS-UAV (Evidential Dempster-Shafer fu-
+                                         components fail their hypotheses. DS fusion does not outperform         sion for anti-UAV) as a modular framework to investigate whether
+                                         simple probability averaging. Dirichlet vacuity adds no ranking         replacing conventional detection and fusion components with evi-
+                                         power beyond predictive entropy in the primary classification con-      dential deep learning objectives and Dempster-Shafer (DS) evidence
+                                         ditions; at the detection level it ranks errors about as well as the    fusion can improve detection accuracy, multimodal robustness,
+                                         detection score over all detections (UAUC ≈0.96, a figure dominated     and computational efficiency in anti-UAV systems. The evalua-
+                                         by easy low-score errors) and nominally worse among confident           tion focuses on three complementary aspects: the effectiveness of
+                                         detections (0.82 vs. 0.87). Temporal gating preserves accuracy only     Dempster–Shafer fusion relative to standard multimodal fusion
+                                         when nearly inactive and yields no realised latency saving, because     strategies, the role of evidential uncertainty in reducing false posi-
+                                         every encoder runs before the gate decision. Evidential heads thus      tives and supporting detection–tracking transitions, and the extent
+                                         improve classification accuracy, while their uncertainty adds no        to which modality-specific uncertainty can inform adaptive sensor
+                                         usable signal beyond predictive entropy or the detection score; an      utilisation.
+                                         exploratory crop-level control shows that isolating detected objects       Each proposed component is evaluated independently through
+                                         lowers vacuity’s error ranking.                                         controlled ablation experiments against retrained baseline configu-
+                                                                                                                 rations rather than being treated as an assumed design improve-
+                                         Keywords                                                                ment. The results reveal an asymmetric pattern. Evidential heads
+                                                                                                                 improve classification accuracy (E2) but not tracking accuracy (E1),
+                                         Evidential Deep Learning, Dempster-Shafer Fusion, Anti-UAV De-
+                                                                                                                 where they increase false boxes on target-absent frames, whereas
+                                         tection, Multi-modal Fusion, Uncertainty Quantification
+                                                                                                                 Dempster–Shafer fusion, vacuity-based filtering, and temporal un-
+                                                                                                                 certainty gating do not outperform simpler alternatives. Further
+                                         1    Introduction                                                       analysis shows that predictive uncertainty ranks errors well in bal-
+                                         Unmanned Aerial Vehicles (UAVs) are now ubiquitous in infrastruc-       anced classification, and that at the detection level vacuity ranks
+                                         ture inspection, logistics, and surveillance, yet their proliferation   errors about as well as the detection score over all detections but
+                                         has created urgent security challenges. In 2025 alone, drone-related    no better among confident ones. An exploratory crop-level control
+                                         disruptions at European airports quadrupled year-on-year, forcing       shows that isolating detected objects lowers this ranking. These
+                                         several temporary closures [21]. The Russia-Ukraine war further         findings therefore clarify both the potential and the limitations of
+                                         demonstrated drones’ military potential: Ukrainian manufactur-          evidential uncertainty modelling for multimodal anti-UAV detec-
+                                         ers produced approximately 2.2 million UAVs in 2024 and were            tion.
+                                         projected to exceed 4.5 million in 2025 [1, 20].
+                                            These threats share a common technical requirement: detect-          2   Related Work
+                                         ing, classifying, and tracking UAVs reliably across diverse and de-     This section traces three research threads, anti-UAV detection and
+                                         graded sensor conditions. Current anti-UAV systems typically rely       tracking, multi-modal fusion, and evidential uncertainty estimation,
+                                         on single-modality detectors with standard confidence scores, of-       whose intersection defines the gap tested in this study.
+                                         fering no way to distinguish predictions backed by strong evidence         The anti-UAV domain has evolved rapidly across detection, track-
+                                         from those arising from sensor noise or out-of-distribution inputs      ing, and classification, as surveyed by Dong et al. [3]. Early single-
+                                                                                                                 modality pipelines relied on RGB detectors such as YOLO variants
+                                         ∗ Corresponding author.                                                 [11, 13] or infrared-specific architectures [25], achieving strong
+per-frame accuracy but with no mechanism to propagate reliability           while Shao et al. [23] introduced dual-level evidential fusion re-
+downstream [3]. A key advance, EDTC [35], introduced evidential             specting both intra- and inter-modality uncertainty. In autonomous
+reasoning into the tracking branch of a detection-tracking frame-           driving, Shao et al. [24] extended this with uncertainty-aware
+work, switching to a global detector for re-acquisition when tracker        cross-modal attention for 3D object detection, and Durasov et al. [5]
+uncertainty is high. However, its detector retains a standard sigmoid       found that standard EDL losses are not directly applicable to object
+head, so detection-stage false positives propagate unchecked into           detection, because extreme background-to-foreground imbalance
+the tracking loop. Subsequent extensions AMFT [19] and ADTC                 biases the estimator toward underconfidence on positive detections.
+[18] improve switching through adaptive multi-feature fusion and            Cross-modality detection has also benefited: Sun et al. [26] and
+augmented training respectively, yet both remain unimodal and do            Zhao et al. [34] use uncertainty-aware modules for visible-infrared
+not introduce evidential learning into the detection branch. Related        fusion in drone-based vehicle detection, though neither uses a DS
+work outside anti-UAV has explored robustness in multi-object               framework nor addresses detecting drones themselves.
+tracking through foundation-model feature distillation and multi-
+view aggregation under noisy, occluded observations [6, 7]; these           2.3    Research Gap
+approaches strengthen representations or viewpoint integration
+rather than explicitly modelling predictive uncertainty.                    A narrower but important gap remains. Recent work has now
+                                                                            demonstrated uncertainty-aware evidential fusion for paired RGB–
+                                                                            thermal anti-UAV perception [27], closing the earlier claim that this
+2.1    Multi-Modal Fusion for UAV Detection                                 combination had not been studied in the domain. What remains un-
+A parallel thread pursues multi-modal fusion to overcome single-            resolved is whether the observed behaviour generalises beyond one
+sensor blind spots. Svanström et al. [28] showed early that adding          paired-vision benchmark and one conflict-discounting formulation:
+audio features to YOLO-based RGB or thermal detection reduces               whether an evidential objective improves the detection head inde-
+false alarms. The Anti-UAV benchmark [14] later formalised paired           pendently of fusion, whether evidence-based fusion outperforms
+RGB-thermal evaluation, exposing persistent cross-modal misalign-           simple averaging across heterogeneous RGB–audio–RF and RGB–
+ment and modality-specific degradation. Recent benchmarks broad-            IR settings, and whether modality-specific uncertainty can drive
+ened sensor coverage: MMAUD [33] integrates stereo vision, LiDAR,           temporal sensor gating without sacrificing accuracy. EviDS-UAV is
+radar, and audio arrays for 3D trajectory estimation; TRIDENT [2]           constructed as a controlled three-benchmark ablation to test these
+synchronises RGB, audio, and RF streams for binary classification           questions separately, as detailed in Section 3.
+using both Late Fusion and Gated Multimodal Units (GMU); and
+MM-UAV [31] pairs RGB, infrared, and event cameras for multi-               3     Methodology
+object tracking via channel-attention fusion (ADFM). Methods built          EviDS-UAV is a modular method comprising three components,
+on these benchmarks consistently show that combining comple-                evidential detection heads, DS evidence fusion, and temporal sensor
+mentary sensors, audio-visual, RF-acoustic, and radar-camera, im-           gating, that can be applied on top of existing anti-UAV baselines
+proves detection and classification robustness [3, 4, 8, 15, 29, 30, 32].   without modifying their feature extraction or tracking modules. All
+Most of these systems fuse modalities through learned gating, atten-        three baselines share a structural limitation: their detection or fu-
+tion, or simple averaging without an explicit per-sensor reliability        sion weights are fixed or learned without any per-sensor reliability
+model. Suttorp et al. [27] are a recent exception: they extend EDTC         signal, so a degraded modality continues to influence the output
+to RGB–thermal Anti-UAV perception using evidential uncertainty             with undiminished weight. EviDS-UAV is validated across three
+and conflict-discounted belief fusion, finding that multimodal fu-          complementary experiments, each instantiating this limitation at a
+sion improves over either single stream but that conflict discounting       different level of the detection-fusion pipeline, to isolate the con-
+itself is indistinguishable from undiscounted averaging when inter-         tribution of each component; Figure F.1 gives an overview of the
+modal conflict is nearly absent.                                            shared method and its instantiation across the three experiments.
+
+2.2    Evidential Deep Learning and                                         3.1    Shared Method
+       Uncertainty-Aware Fusion                                             3.1.1 Evidential Detection Heads. In standard detection and clas-
+Independently, the uncertainty community has developed princi-              sification pipelines, the final layer produces a point prediction via
+pled alternatives. Bayesian approximations via Monte Carlo dropout          softmax or sigmoid activation, yielding a categorical probability
+[9] and deep ensembles [16] showed that networks can produce                vector p ∈ R𝐾 over 𝐾 classes. While often interpreted as confi-
+calibrated uncertainty estimates, while Guo et al. [12] showed that         dence, these probabilities do not distinguish between cases where
+modern networks are often poorly calibrated, fixable with post-hoc          the model has strong evidence for a class and cases where it lacks ev-
+temperature scaling. Evidential deep learning (EDL) [22] instead            idence entirely — both can produce high-confidence outputs [9, 22].
+places a Dirichlet distribution over class probabilities, so a single           Following Sensoy et al. [22], the softmax classification layer is
+forward pass yields both a prediction and an epistemic uncertainty          replaced with an evidential head that models a Dirichlet distribution
+estimate without ensemble overhead [10]. DS theory has then been            over class probabilities. Given the feature representation z from a
+used to fuse per-modality evidence in a mathematically grounded             baseline’s feature extractor, the evidential head computes:
+manner. Li et al. [17] applied DS combination to stabilise multispec-
+tral pedestrian detection by integrating RGB and infrared evidence,                              e = 𝑓𝜙 (z),     𝜶 = e + 1,                   (1)
+where 𝑓𝜙 is a linear layer followed by a softplus activation (the          3.1.3 Temporal Sensor Gating. Inspired by UA-Fusion [24], which
+standard modern choice [10]) ensuring e ≥ 0, and 𝜶 = (𝛼 1, . . . , 𝛼 𝐾 )   mitigates sensor noise by dynamically re-weighting modality con-
+are the parameters of a Dirichlet distribution Dir(p | 𝜶 ). The            tributions through soft probabilistic attention, a complementary
+                                          Í𝐾
+total evidence (Dirichlet strength) is 𝑆 = 𝑘=1 𝛼𝑘 , from which the         approach is adopted: a hard-gating mechanism that selectively
+predicted class probability and epistemic uncertainty is derived:          disables entire modality streams to reduce computational cost. If
+                            𝛼𝑘            𝐾                                modality 𝑚 exceeds an uncertainty threshold 𝜏 at time step 𝑡:
+                        𝑝ˆ𝑘 =  ,     𝑢= .                       (2)
+                            𝑆             𝑆
+When the model observes familiar data, evidence e is large, 𝑆 ≫ 𝐾,                                         0
+                                                                                                           
+                                                                                                                   if 𝑢𝑡(𝑚) > 𝜏high,
+                                                                                            𝑔𝑡(𝑚)                   if 𝑢𝑡(𝑚) < 𝜏low,
+                                                                                                         
+                                                                                                         
+and uncertainty 𝑢 → 0. For out-of-distribution or ambiguous inputs,                            +1:𝑡 +𝑁 =  1                                    (6)
+evidence remains near zero, 𝑆 ≈ 𝐾, and 𝑢 → 1. This allows down-                                            𝑔 (𝑚)
+                                                                                                           
+                                                                                                                    otherwise,
+                                                                                                            𝑡
+stream components to distinguish between confident predictions
+and uninformed ones.
+                                                                           where 𝑔 (𝑚) = 0 excludes modality 𝑚 from both feature extraction
+3.1.2 Dempster-Shafer Evidence Fusion. When multiple sensor                and fusion for the next 𝑁 time steps. In the E2 implementation
+modalities are available, each produces its own Dirichlet distribu-        evaluated here, a gated modality is excluded from fusion only; its
+tion via an independent evidential head. Rather than combining             encoder is still evaluated, so the efficiency results report projected
+predictions through learned gating mechanisms (e.g. GMU [2]) or            rather than realised savings (Section 3.7). Hysteresis is employed
+channel attention (e.g. ADFM [31]), the DS combination rule is             (𝜏low < 𝜏high ) to prevent oscillation when uncertainty hovers near
+used to fuse them, which mathematically weights each modality’s            a single boundary [19, 35]. Note that the gating decision at time 𝑡
+contribution by its evidence strength.                                     requires evaluating the modality at 𝑡; savings are realised only in
+   For each modality 𝑚 ∈ {1, . . . , 𝑀 }, the evidential head produces     frames 𝑡 + 1 through 𝑡 + 𝑁 . The constraint 𝑚 𝑔 (𝑚) ≥ 1 ensures
+                                                                                                                           Í
+Dirichlet parameters 𝜶 (𝑚) with total evidence 𝑆 (𝑚) . These are first     at least one modality remains active, with an abstain fallback (the
+converted to belief masses and an overall uncertainty mass follow-         tracker coasting on its motion model) if post-fusion uncertainty
+ing the framework of Li et al. [17]:                                       remains high [31]. All thresholds and the suppression window 𝑁
+                                                                           are treated as hyper-parameters; their sensitivity is reported for E2
+                            𝑒𝑘(𝑚)                  𝐾
+                  𝑏𝑘(𝑚) =           ,   𝑢 (𝑚) =           ,          (3)   (Figure E.1). The E3 implementation uses a streak-triggered variant
+                            𝑆 (𝑚)                 𝑆 (𝑚)                    of this rule: the gate closes only after 𝑁 consecutive frames exceed
+where 𝑏𝑘(𝑚) is the belief assigned to class 𝑘 by modality 𝑚, and 𝑢 (𝑚)     𝜏high and remains closed until 𝑢 (𝑚) < 𝜏low , rather than for a fixed
+                                        Í𝐾 (𝑚)
+is the residual uncertainty. Note that 𝑘=1     𝑏𝑘 + 𝑢 (𝑚) = 1. For two     window. This adaptive-duration, noise-confirming form suits E3’s
+modalities, the DS combination rule yields the fused belief:               per-frame, per-anchor density and variable-duration degradation
+                                                                           events, whereas E2’s coarser per-segment evaluation under steadier
+                     1  (1) (2)                           
+            𝑏ˆ𝑘 =         𝑏𝑘 𝑏𝑘 + 𝑏𝑘(1) 𝑢 (2) + 𝑏𝑘(2) 𝑢 (1) ,       (4)    synthetic noise is matched by the fixed-window form. Whether this
+                  1 −𝐶                                                     gate engages in E3 is evaluated empirically in Section 4.
+where 𝐶 = 𝑖≠𝑗 𝑏𝑖(1) 𝑏 𝑗(2) measures the conflict between the two
+              Í
+modalities. The fused uncertainty is:                                      3.2    Training Objective
+                                 1
+                         𝑢ˆ =       𝑢 (1) 𝑢 (2) .                   (5)    Each evidential head is trained using the EDL loss from Sensoy
+                               1 −𝐶                                        et al. [22], which replaces the standard cross-entropy or binary
+For 𝑀 > 2 modalities (as in E2 with three sensors), the rule is            cross-entropy loss used in the original baselines ([35], [2], [31]). For
+applied iteratively: fuse modalities 1 and 2, then fuse the result with    a sample with one-hot ground truth label y ∈ {0, 1}𝐾 and predicted
+modality 3 [17, 23]. The DS rule has the property that a modality          Dirichlet parameters 𝜶 , the EDL loss combines a Bayes risk term
+with high uncertainty (𝑢 (𝑚) → 1, low evidence) contributes mini-          with a KL divergence regulariser:
+mally to the fused output, while a modality with strong evidence
+dominates the decision. This is intended to contrast with learned                     𝐾
+                                                                                     ∑︁
+fusion; whether it does so empirically is tested in E2 (Section 3.5).       LEDL =     𝑦𝑘 (𝜓 (𝑆) − 𝜓 (𝛼𝑘 )) +𝜆𝑡 KL [Dir(p | 𝜶˜ ) ∥ Dir(p | 1)] ,
+                                                                                     𝑘=1                        |            {z             }
+   Assumptions. The DS combination rule assumes independent                          |       {z          }             KL regularisation
+evidence sources and becomes unstable as inter-modal conflict                        Bayes risk (digamma variant)
+𝐶 → 1. Independence is approximately satisfied in E2 (RGB, audio,                                                                          (7)
+and RF measure distinct physical phenomena) but weaker in E3               where 𝜓 (·) is the digamma function, 𝜶˜ = y + (1 − y) ⊙ 𝜶 removes
+(RGB and IR are correlated); fusion behaviour is therefore evaluated       evidence for the correct class before computing the KL term, and
+empirically. Under severe disagreement the fused class probabilities       𝜆𝑡 = min(1, 𝑡/𝑇anneal ) is an annealing coefficient that gradually
+are driven toward 1/𝐾 [17]; the fused uncertainty mass (Equation 5)        introduces the regulariser over 𝑇anneal training epochs (E1, E3) or
+does not increase under conflict, because it multiplies the two input      optimiser steps (E2) to prevent premature evidence suppression
+uncertainties. The (1 − 𝐶) −1 normalisation is numerically unstable        during early training.
+near 𝐶 = 1, so a fallback defers to the most certain single modality          The Bayes risk term concentrates evidence on the correct class
+when 𝐶 > 𝐶 max . The distribution of 𝐶 is reported across all test         while the KL term drives evidence for incorrect classes toward
+samples; for E2, a canonical fusion ordering is fixed.                     the uniform prior, so the network learns to output high evidence
+for familiar, correctly classified inputs and low evidence for am-        enter the tracker. The tracker and its existing evidential head remain
+biguous or out-of-distribution samples. In the single-class detec-        unchanged.
+tion settings (E1, E3), a background hypothesis is required: with
+𝐾=1 the objective is identically zero, since 𝜓 (𝑆) − 𝜓 (𝛼 1 ) = 0 and
+the KL term degenerates. In E1 the detector learns evidence for           3.4.3 Data. AntiUAV600 comprises 300 training sequences, 50
+both background and UAV (𝐾=2 evidential outputs per anchor),              validation sequences (with ground truth), and 250 test sequences
+so vacuity is 𝑢 = 2/(𝛼 bg + 𝛼 uav ). In E3 a fixed unit background        (ground truth withheld for server-side evaluation). All sequences
+evidence is appended (𝜶 = [𝛼 uav, 1], giving 𝐾=2 effective classes),      are thermal infrared video with per-frame bounding box anno-
+and detection-level vacuity is 𝑢 = 2/(𝛼 uav + 1), i.e. 𝐾/𝑆 with the       tations and binary presence flags. The dataset is a multi-source
+appended unit background evidence.                                        superset assembled from at least three acquisition campaigns, iden-
+   All other loss terms from the original baselines — including           tified by sequence naming conventions. Challenge attributes (Oc-
+bounding box regression losses in E1 and E3, and any auxiliary            clusion, Fast Motion, Scale Variation, Infrared Crossover, Dynamic
+losses — remain unchanged. In E2 and E3 only the classification           Background Clusters, Target Scale) are annotated on a subset of
+component of each baseline’s loss function is replaced by LEDL ; in       sequences; per-attribute analysis is restricted to the 18 of the 50
+E1 the objectness and classification terms of YOLOv5 are jointly          validation sequences carrying non-empty attribute fields.
+replaced by the two-class (background/UAV) LEDL .                             The majority of UAV bounding boxes fall below the COCO-small
+                                                                          threshold (<1,024 px2 ; median area ≈783 px2 ), confirming a chal-
+                                                                          lenging small-object regime where the evidential head’s uncertainty
+3.3    Baseline Selection and Justification
+                                                                          is hypothesised to correlate with target size.
+The three reproduced baselines and their selection rationale are
+summarised in Appendix Table A.1. All three were reproduced from
+their public codebases with corrections documented in Appendix D.         3.4.4 Training and Evaluation Protocol. Table A.2 specifies the
+A retrained variant of each baseline (matching the corrected train-       training and inference pipelines for E1.
+ing protocol) serves as the fair ablation comparator, ensuring that          Evaluation uses the 50 official validation sequences as the held-
+performance differences are attributable to the evidential formula-       out test set, since the competition server required for the 250-
+tion rather than to bug fixes or training data differences.               sequence test split is unavailable. This evaluation protocol differs
+                                                                          from the published leaderboard and results are not directly compa-
+3.4    Experiment 1: Evidential Detection in EDTC                         rable to test-set figures.
+3.4.1 Baseline Architecture. EDTC [35] is a detection-tracking col-          Accuracy (Acc) is computed with the released evaluation code
+laboration framework for single-object UAV tracking in thermal            for every condition: the mean per-frame score (IoU with the ground
+infrared video. It consists of two independently trained stages:          truth on target-present frames; 1 for an empty prediction and 0
+                                                                          otherwise on target-absent frames) minus 0.2 𝑚 0.3 , where 𝑚 is the
+   (1) Detector: A YOLOv5s model with a standard sigmoid classi-          fraction of frames on which the target is present but not found.
+       fication head, trained for 20 epochs on AntiUAV600 training        Alongside standard metrics, Tracking on Absence (TrkOnAbs) is
+       sequences. The detector produces per-frame bounding box            evaluated, defined as the fraction of absent frames where the tracker
+       predictions with sigmoid confidence scores.                        remains in control (uncertainty < 𝜃 𝑒ℎ ) without delegating to the de-
+   (2) Tracker: A CvT-based tracker with an evidential head that          tector. A detection-level Uncertainty-Accuracy Area Under Curve
+       outputs epistemic uncertainty (vacuity). Stage 1 trains the        (UAUC) is also evaluated to assess whether uncertainty ranks de-
+       CvT backbone for 500 epochs on five tracking datasets with         tection errors.
+       ImageNet CvT-21 initialisation; Stage 2 fine-tunes the evi-
+       dential head for 40 epochs on AntiUAV600.
+   At inference, the system operates primarily in tracking mode.          3.4.5 Ablation Design. Table B.1 defines the four-condition abla-
+When the tracker’s uncertainty exceeds a threshold (𝜃 eh = 0.2, as        tion isolating the evidential head’s contribution.
+reported optimal by Zhu et al. [35]), or when the tracker classifies         A change in TrkOnAbs is the primary success criterion for E1
+the region as background, the system switches to the YOLOv5s              because it directly measures the resilience of detection–tracking
+detector for global re-acquisition. Template update is disabled in        switching. A higher TrkOnAbs is a benefit only if the tracker out-
+the released implementation.                                              puts no box on target-absent frames, so the number of boxes output
+                                                                          on absent frames is reported alongside it. Detection accuracy is
+3.4.2 EviDS-UAV Modification. In EDTC the detector retains a              therefore treated as a secondary outcome, while detector-level vacu-
+standard sigmoid head, so detection-stage false positives propagate       ity gating is evaluated as an empirical hypothesis through detector
+into the tracking loop unchecked; the tracker’s evidential head can       UAUC and attribute-stratified vacuity analyses. Temperature scal-
+only react after a false-positive-initiated track has already begun.      ing, condition (d), serves only as a calibration control. Because it is
+The YOLOv5s sigmoid objectness and classification outputs are             a monotonic transformation of the sigmoid outputs, it cannot alter
+replaced with a two-class evidential Dirichlet head (Section 3.1.1),      the underlying switching decisions; consequently, its TrkOnAbs is
+trained with LEDL (Section 3.2). This creates a dual-evidential sys-      identical to that of the baseline by construction. Any difference in
+tem where uncertainty is available at both detection and tracking         TrkOnAbs between condition (b) and condition (a) can therefore
+stages. By setting an uncertainty threshold 𝜏det , the evaluation tests   be attributed to the evidential training objective rather than to
+whether detector vacuity can suppress false positives before they         post-hoc calibration.
+3.5    Experiment 2: Multi-Modal Evidential                              streams, and the Adaptive Dynamic Fusion Module (ADFM) com-
+       Fusion on TRIDENT                                                 bines them via channel-attention weighting. Event camera data
+                                                                         is used exclusively for motion-based identity association during
+3.5.1 Baseline Architecture. TRIDENT [2] provides temporally syn-
+                                                                         tracking.
+chronised RGB, audio, and RF data for binary UAV classification
+(drone vs. no-drone). Data is collected in 10-second clips, which are    3.6.2 EviDS-UAV Modification. In MMA-SORT, ADFM’s channel-
+segmented into 0.25-second intervals for inference, each segment         attention weights carry no per-stream reliability signal, so a de-
+constitutes one classification decision; segments from the same clip     graded stream, IR under thermal crossover, RGB in low light or
+are not independent (errors cluster in a few clips), so significance     smoke, keeps an attention weight uncorrelated with its reliability.
+is assessed at the clip level. Each modality has its own feature ex-     Evidential heads replace the sigmoid classification outputs of both
+tractor and sigmoid classification head, as detailed in Appendix         YOLOX streams. The OGAA spatial alignment module is retained
+Table A.5.                                                               unchanged in all conditions. The fusion point moves from ADFM’s
+   The baseline tests two fusion strategies operating on frozen          feature-level channel attention to decision-level DS evidence fusion
+unimodal backbones: (1) GMU with softmax gating weights over             operating on the per-stream Dirichlet outputs after the detection
+the modalities and a sigmoid output, and (2) late fusion via a learned   heads. Temporal gating between RGB and IR streams is optionally
+weighted combination of per-modality sigmoid outputs.                    applied with the constraint that at least one remains active. The
+                                                                         event-based tracking association is not modified.
+3.5.2 EviDS-UAV Modification. In TRIDENT both fusion strategies
+                                                                            Architecture specificity. ADFM operates at the feature level
+weight modalities with fixed or learned-but-uncalibrated coeffi-
+                                                                         (Fusion0/1/2 in the FPN). When evidential heads are applied with
+cients, so under degradation a collapsed backbone (e.g. a video
+                                                                         ADFM retained (condition c, Table B.3), ADFM fuses aligned fea-
+stream producing near-random outputs under noise) keeps its in-
+                                                                         tures before the per-modality evidential heads, so condition (c)
+fluence on the fused prediction. All three EviDS-UAV components
+                                                                         changes only the head formulation. When ADFM is replaced (con-
+are applied. First, each modality’s sigmoid head is replaced with
+                                                                         ditions d–f), each stream’s evidential head outputs (𝛼, 𝑢) on the
+an evidential head (Section 3.1.1). Second, the GMU and late fu-
+                                                                         OGAA-aligned features and averaging or the DS rule fuses these at
+sion modules are replaced with DS evidence fusion (Section 3.1.2),
+                                                                         the decision level, replacing feature-level fusion with evidence-level
+combining the three modalities’ Dirichlet evidence via the itera-
+                                                                         fusion.
+tive combination rule. Third, temporal sensor gating (Section 3.1.3)
+excludes a modality’s evidence from fusion for subsequent seg-           3.6.3 Data. MM-UAV provides 1,200 training and 121 test se-
+ments when its uncertainty exceeds 𝜏 (encoder skipping is not            quences with COCO-format RGB and IR annotations. No official
+implemented).                                                            validation split exists (the annotation files MM-UAV distributes as
+                                                                         val cover the 121 test sequences), so a held-out 10% of training
+3.5.3 Data. TRIDENT comprises 277 independent 10-second clips
+                                                                         sequences (a 1080/120/121 train/tune/test split, seed 42) is used
+(212 Train / 32 Validation / 33 Test) with binary labels: 159 Drone
+                                                                         for checkpoint selection and temperature fitting. Targets are
+(57.4%) and 118 Background. Each clip yields 40 evaluation segments
+                                                                         extremely small (median bounding-box area ≈40 px2 , well below
+of 0.25 s, producing 1,320 test segments in total. The majority-class
+                                                                         the COCO-small threshold), and per-frame annotation counts
+baseline accuracy at the segment level is 63.6% (Drone class).
+                                                                         are highly correlated across RGB and IR, indicating that the two
+   Noise degradation is applied programmatically at test time to
+                                                                         streams observe largely the same scene content, consistent with
+audio and video streams; no separate degraded data files are stored.
+                                                                         the weaker independence noted for the DS combination rule above
+All E2 results in Section 4 are reported under this test-time noise
+                                                                         and implying partial redundancy.
+protocol (RF clean unless stated); a clean-test reference pass with
+degradation disabled is reported in Appendix Table E.3. The public       3.6.4 Training and Evaluation Protocol. Table A.4 specifies the
+release contains only pre-computed RF spectrograms, raw I/Q data         training and inference pipelines.
+is unavailable, precluding faithful I/Q-level noise injection for RF.
+                                                                         3.6.5 Ablation Design. Table B.3 defines the seven-condition ab-
+3.5.4 Training and Evaluation Protocol. Table A.3 specifies the          lation isolating each component’s contribution. Detection-level
+training and inference pipelines.                                        ECE is reported as a calibration diagnostic under every condition,
+3.5.5 Ablation Design. Table B.2 defines the eight-condition abla-       and inter-modal disagreement is reported as 𝐷 = |𝑝 rgb − 𝑝 ir | (Sec-
+tion. To compare error-ranking quality under multi-modal uncer-          tion 3.7). To examine whether detection-level uncertainty depends
+tainty, an entropy-vs-vacuity UAUC is reported.                          on the measurement context, an exploratory crop-level control
+                                                                         is run on the saved E3 detections: image patches are extracted
+                                                                         at detection locations (1.5× context margin, resized to 640 × 640
+3.6    Experiment 3: Multi-Modal Evidential                              with aspect-preserving zero-padding) and evaluated through the
+       Detection on MM-UAV                                               same frozen evidential model with no retraining (the same crop
+3.6.1 Baseline Architecture. MMA-SORT [31] is a tri-modal (RGB,          is fed to both streams and vacuity is read from the RGB head).
+infrared, event) multi-object UAV tracking system. Dual-stream           UAUC over matched versus unmatched crops is rank-based and
+YOLOX detectors process RGB and IR independently. The Offset-            prevalence-invariant, so no evaluation-set balancing is required.
+Guided Adaptive Alignment module (OGAA, with deformable con-             Crop-level vacuity UAUC is reported in aggregate and stratified by
+volution and spatial transformer variants) spatially aligns the two      object scale, with sequence-clustered bootstrap confidence intervals
+where the stratum is large enough, for the averaging-trained and          conflict term requires competing class hypotheses to be simultane-
+the DS-trained checkpoint (Appendix Table E.4).                           ously non-zero across both sources, so inter-modal disagreement
+                                                                          is reported instead as 𝐷 = |𝑝 rgb − 𝑝 ir | (Section 4). Accuracy under
+3.7    Evaluation                                                         simultaneous all-sensor degradation is evaluated for E2.
+Across all experiments, evaluation targets three aspects aligned
+with the research sub-questions.                                          4 Results
+3.7.1 Detection and Fusion Quality. Each experiment reports task-         4.1 E1: Evidential Detection in EDTC
+specific performance metrics against its respective baseline: Acc            Accuracy and switching. Training the YOLOv5s detector with
+for E1, accuracy and macro-F1 for E2, and MOTA/HOTA/IDF1 for              the EDL objective does not improve tracking accuracy over the
+E3. The ablation tables (Appendix B) define the conditions under          sigmoid baseline under identical data and architecture: with the
+which each component’s contribution is isolated.                          same evaluator for all conditions, EDL-270 reaches Acc 0.562 against
+                                                                          0.572 for Sigmoid-270 (Table 1). EDL-270 roughly triples the tracker-
+3.7.2 Uncertainty Quantification. Expected Calibration Error (ECE)        on-absent rate (5.5% to 17.4%), but the tracker outputs a box on 282
+[12] is reported under three conditions per experiment: (i) the repro-    of these 302 frames, so boxes on target-absent frames rise from 80
+duced sigmoid baseline, (ii) the baseline with post-hoc temperature       to 290. Since the tracker head is unchanged across conditions, this
+scaling (𝑇 fitted on the validation/tune split by NLL minimisation;       is an indirect, pipeline-level effect of the detector.
+E1: capped at 200), and (iii) the evidential head without post-hoc cor-
+rection. ECE serves only as a calibration diagnostic; the evidential         Calibration. Det. ECE is dominated by detector-active frames
+claim is restricted to discrimination, i.e. the error-ranking quality     without a detection (99%), whose confidence is set to zero while
+measured by UAUC. Reliability diagrams for the E1 conditions and          the target is present on 87–89% of them; it therefore reflects the
+the E2 baseline and evidential fusion conditions are provided in          detector’s miss rate rather than the calibration of its scores, and no
+Appendix Figure E.2. For E2, ECE is computed both per-modality            calibration difference between the sigmoid and evidential detectors
+and on fused outputs.                                                     is concluded. Temperature scaling (condition (d)) lowers Det. ECE
+   UAUC evaluates whether uncertainty estimates rank detection            only because the fitted temperature reaches its search bound (𝑇 =
+errors. Sigmoid outputs yield only predictive entropy, whereas            200) and maps all confidences to ≈ 0.5; as a monotonic rescaling of
+EDL additionally yields vacuity; although the two capture differ-         reported confidences it leaves switching, and therefore TrkOnAbs,
+ent dimensions of uncertainty, both are evaluated on a common             identical to the untouched baseline.
+AUROC-style ruler. As a fair-comparison control, the same score is
+used for the EDL conditions and the sigmoid baselines: predictive            Detector uncertainty. Mean vacuity is similar on correct detec-
+entropy in E2 and one minus the detection score in E1 and E3;             tions and false positives (0.44 vs. 0.45), and with only 5–6 false
+vacuity-UAUC is additionally reported for the evidential models to        positives across all sequences neither vacuity nor confidence
+isolate the ranking quality of epistemic mass.                            1 − 𝑝 uav can be assessed as a false-positive signal (UAUC 0.54 vs.
+                                                                          0.76; Appendix Table E.5). Attribute-stratified vacuity is computed
+3.7.3 Efficiency. For E2, operational efficiency is evaluated through     over whole frames, which are predominantly background, and is
+two complementary analyses. First, hardware-level latency is mea-         uninformative about detection difficulty (Appendix Table E.6). The
+sured with and without temporal gating under condition (f) (Ta-           vacuity-thresholded condition (c) lowers Acc relative to (b) (0.547
+ble B.2, Appendix B) on a single GPU. Because the benchmark eval-         vs. 0.562) but also reduces boxes on target-absent frames (117 vs.
+uates every encoder before the gating decision and gated modalities       290) and the tracker-on-absent rate (7.3% vs. 17.4%): 𝜏det suppresses
+are excluded only from fusion, realised encoder-time savings are          17 correct detections and one false positive.
+not measured; savings are reported as projections from per-encoder
+times and observed skip rates. Second, an inference-only sweep            4.2    E2: Multi-Modal Evidential Fusion on
+over the gating hyperparameters 𝜏high , 𝜏low , and 𝑁 is performed
+                                                                                 TRIDENT
+on the frozen condition-(f) model to characterise the theoretical
+accuracy–skip-rate trade-off. This analysis tests whether any oper-          Accuracy. The evidential heads, trained on the frozen retrained
+ating point achieves a meaningful per-modality skip rate without an       backbones, deliver a clear accuracy gain: EDL + Average reaches
+unacceptable loss in accuracy and is reported as a trade-off curve.       97.20%, +4.78 pp over the strongest correctly-reproduced baseline
+   For E3, the same efficiency question is examined at the stream         (Late Fusion, 92.42%), at macro-F1 0.970 (Table 2). Because the 1,320
+level by testing whether per-stream uncertainty can suppress ei-          segments derive from only 33 independent clips, significance is as-
+ther the RGB or IR modality without degrading accuracy. Because           sessed with a paired clip-level bootstrap (𝑛=33, seed-42 outputs): the
+the focus is on the feasibility of uncertainty-driven stream selec-       EDL-plus-average gain over Late Fusion survives clustering (clip-
+tion rather than realised hardware acceleration, the results report       level point estimate 4.99 pp versus the 4.78 pp three-seed segment-
+whether the gate engages and its effect on accuracy.                      level difference; 95% CI [+0.61, +11.06] pp, one-sided 𝑝 = 0.011),
+                                                                          and the EDL-plus-DS gain survives likewise (pooled over the three
+3.7.4 Fusion Diagnostics. For E2, the distribution of inter-modal         seeds: clip-level Δ = +5.09 pp versus the 5.11 pp segment-level dif-
+conflict 𝐶 and the activation of the conflict-aware fallback              ference; 95% CI [+0.15, +11.52], one-sided 𝑝 = 0.021, uncorrected).
+(𝐶 > 𝐶 max ) are reported. For E3, with a single focal class and          The GMU baseline collapses to 61.44% — below the 63.6% majority-
+a fixed unit background evidence, 𝐶 is zero by construction, the          class floor — predicting Drone on 94.2% of segments, and is treated
+Table 1: E1 results on 50 AntiUAV600 validation sequences                                                                                    foil it reaches 0.907 and the fallback fires on a handful of segments,
+(56,301 frames; 1,735 absent), focused view. Acc is IoU-based                                                                                yet (g) still collapses: the formalism executes correctly, its conflict
+accuracy with absence penalty (Section 3.4). Det. ECE and Trk.                                                                               machinery activates only when fusion is already lost, and it confers
+ECE are computed over detector-active and tracker-active                                                                                     no advantage over the parameter-free average. The DS-versus-
+frames respectively. TrkOnAbs = fraction of absent frames                                                                                    average ordering is itself sensitive to the belief-mass construction,
+where the tracker remains in control (uncertainty < 𝜃 𝑒ℎ ) with-                                                                             but lies within the bootstrap interval under both constructions
+out delegating to the detector; AbsBox = number of target-                                                                                   tested, so the absence of a detectable difference between the two
+absent frames on which a box is output; TrkOnAbs is not                                                                                      rules is robust to this choice (Appendix E).
+bolded because a higher value is not better by itself. Det. ECE
+is dominated by detector-active frames without a detection                                                                                      Uncertainty ranking and calibration. The EDL conditions reach a
+(confidence 0) and mainly reflects the miss rate. Bold: best                                                                                 higher entropy UAUC than the sigmoid baseline (0.942 for both DS
+per column among conditions (a)–(d); the released check-                                                                                     and Average, versus 0.496 for Late Fusion), but the errors concen-
+point row is reference only. Overall (frame-weighted) ECE                                                                                    trate in 4–8 of the 33 clips and the clip-level difference is not signif-
+and throughput (constant at ∼20 FPS) in Appendix Table C.1.                                                                                  icant (paired 95% CI [−0.05, +0.69], seed 42); in the primary fusion
+All conditions share the same YOLOv5s + CvT-21 architec-                                                                                     conditions predictive entropy from the Dirichlet mean matches or
+ture.                                                                                                                                        exceeds vacuity (Table 2), so vacuity adds no usable ranking power
+                                                                                                                                             beyond 𝑝. ˆ In the degraded conditions the ordering nominally re-
+ Condition                                        Acc ↑         Det. ECE ↓            Trk. ECE ↓             TrkOnAbs            AbsBox ↓    verses (0.869 vs. 0.813 under gating; 0.812 vs. 0.778 under all-noise),
+ Released EDTC (best.pt)                          0.576             0.877                  0.040                   8.6%            132       but (g)’s ranking is a majority-class artefact and both gated val-
+ (a) Sigmoid-270                                  0.572             0.866                  0.041                   5.5%            80
+ (b) EDL-270                                      0.562             0.875                  0.036                  17.4%            290       ues trail the ungated conditions. Because the EDL model is also
+ (c) EDL-270 + 𝜏det =0.5                          0.547             0.888                  0.040                   7.3%            117       more accurate, the UAUC gap reflects the joint effect of objective
+ (d) Sigmoid-270 + TempScale                      0.572             0.394                  0.041                   5.5%            80
+                                                                                                                                             and accuracy, not vacuity specifically. On calibration, temperature-
+                                                                                                                                             scaled Late Fusion (top-label ECE 0.057) is as well calibrated as the
+Table 2: E2 results on 1,320 TRIDENT test segments (33 clips                                                                                 best evidential conditions (gated 0.054, DS 0.091), while evidential
+× 40 segments), focused view. Mean ± sample standard devia-                                                                                  averaging is the least calibrated fusion rule (0.254; Table E.1); as
+tion across noise seeds 42/123/456; ECE is top-label (15 bins).                                                                              a monotonic transform, temperature scaling leaves the baseline’s
+RF is evaluated clean-only throughout. UAUC measures how                                                                                     error ranking unchanged by construction (UAUC 0.496).
+well uncertainty ranks classification errors, 0.5 is random,
+1.0 is perfect. Predictive entropy (UAUCent ) is computed iden-                                                                                 Gating. Temporal gating yields no operationally useful trade-off,
+tically for all models (from 𝑝ˆ for evidential heads); vacuity                                                                               and the configuration reported as condition (f) sits in the degra-
+(UAUCvac ) is additionally reported for the evidential condi-                                                                                dation regime. Its hysteresis thresholds (𝜏high = 0.35, 𝜏low = 0.05,
+tions only. Bold: best per column among fusion conditions                                                                                    𝑁 = 10, tuned on the validation split) drive a 27–32% mean skip
+(b)–(g). The five unimodal backbones (including the collapsed                                                                                rate across seeds (16–58% per modality; Table E.2 gives seed 42) and
+ResNet-10 Video) are in Appendix Table C.2.                                                                                                  a ∼5.7 pp accuracy loss against ungated DS. The full sweep over
+                                                                                                                                             664 configurations (Figure E.1) shows the trade-off is sharply non-
+Condition                           Noise              Acc (%) ↑          Macro-F1 ↑               ECE ↓           UAUCvac ↑     UAUCent ↑
+                                                                                                                                             monotonic: light gating (𝜏high = 0.4, 𝜏low = 0.3, 𝑁 = 3; 3.2% skip)
+Fusion baselines
+  (b) Late Fusion                   Noisy            92.42 ± 0.20        0.920 ± 0.002        0.154 ± 0.001               —        0.496     gains +0.9 pp over ungated DS (98.3% vs. 97.42%, seed 42; the best
+  (c) GMU                           Noisy            61.44 ± 0.47        0.416 ± 0.009        0.317 ± 0.004               —        0.506
+                                                                                                                                             of 664 configurations evaluated on the test split, hence optimistic);
+EviDS-UAV conditions
+  (d) EDL + Average                 Noisy            97.20 ± 0.08        0.970 ± 0.001        0.254 ± 0.001              0.880     0.942     configurations with 8–13% skip range from +0.7 to −3.9 pp (median
+  (e) EDL + DS                      Noisy            97.53 ± 0.17        0.973 ± 0.002        0.091 ± 0.003              0.935     0.942
+  (f) EDL + DS + Gating             Noisy            91.82 ± 1.55        0.911 ± 0.018        0.054 ± 0.007              0.869     0.813     +0.7), and every configuration beyond ∼13% skip loses at least 3 pp.
+Full-degradation foil                                                                                                                        Even on clean inputs the gate keeps the audio stream off for 53.9% of
+  (d′ ) EDL + Average               Noisy (all)      65.73 ± 0.27        0.449 ± 0.009        0.148 ± 0.004              0.726     0.727
+  (g) EDL + DS‡                     Noisy (all)      63.91 ± 0.04        0.397 ± 0.001        0.328 ± 0.002              0.812     0.778     segments, costing accuracy (97.35% vs. 99.02%; Appendix Table E.3).
+‡ (g) collapses to majority-class prediction (Drone on 99.7–99.8% of segments); its UAUC is a majority-class artefact.
+                                                                                                                                             Projected latency savings scale with skip rate but are not realised,
+                                                                                                                                             because the benchmark evaluates every encoder before the gate
+as cautionary only (Appendix D). Late Fusion is the reference point                                                                          decision (Table E.2).
+for all fusion comparisons.
+   Fusion. The DS rule does not justify its complexity. Under noisy-
+                                                                                                                                             4.3    E3: Multi-Modal Evidential Detection on
+but-informative conditions, DS (e, 97.53%) edges ahead of averaging                                                                                 MM-UAV
+(d, 97.20%) by +0.33 pp, a difference far from significance under                                                                               Baselines. The retrained baselines establish two reference points
+the clip-clustered bootstrap (95% CI [−0.68, +1.67] pp, one-sided                                                                            and a cross-modal asymmetry. MMA-SORT with deformable-
+𝑝 = 0.332, pooled over the three seeds), and is better calibrated                                                                            convolution alignment (a) reaches RGB MOTA 64.28 and IR MOTA
+(top-label ECE 0.091 vs. 0.254, Table 2). Under full degradation both                                                                        80.74; the spatial-transformer variant (b) is close to it on every
+rules collapse toward the majority class (63.6%): (d′ ) predicts Drone                                                                       metric (Table 3; full HOTA/IDF1/IDs breakdown in Appendix
+on 97–98% of segments and (g) on 99.7–99.8% (65.73% vs. 63.91%                                                                               Table C.3). Infrared tracking exceeds RGB by roughly 15–16 MOTA
+accuracy). Inter-modal conflict 𝐶 peaks at 0.893 under the standard                                                                          points across both, confirming the thermal stream as the more
+noisy protocol, below the 0.9 fallback threshold; under the all-noise                                                                        discriminative modality for small-UAV detection in this benchmark.
+Table 3: E3 tracking and detection-level uncertainty on MM-                                 with the scores of the sigmoid baselines (a) and (b) (0.959–0.964,
+UAV (121 test sequences), focused view. MOTA is reported per                                Table 3); this aggregate is dominated by easy low-score errors (85%
+stream; the decision-level fusion conditions (d)–(f) return a                               of detections are errors). Among detections above the operating
+single fused detection in RGB coordinates, so per-stream IR                                 threshold (score ≥ 0.3; subset specified before retraining, after an
+metrics are undefined. ECE and UAUC are detection-level                                     exploratory look at the v1 checkpoints), vacuity still ranks errors
+(RGB stream, post-NMS, IoU ≥ 0.5 to GT, all detections above                                above chance but nominally below the detection score: 0.819 [0.766,
+the 0.001 analysis floor); UAUCvac and UAUC1−conf rank er-                                  0.858] versus 0.868 [0.830, 0.897] for (d) and 0.818 [0.769, 0.855]
+rors by vacuity and by one minus the detection score. Single                                versus 0.868 [0.832, 0.896] for (e) (sequence-clustered 95% CIs). With
+training seed per condition. Bold: best per column among                                    ADFM (c), vacuity trails the score overall (0.817 vs. 0.893) and is at
+operating conditions (a), (b), (d)–(g). Full HOTA/IDF1/IDs and                              chance among confident detections (0.492). Vacuity therefore offers
+per-stream metrics, plus the conf=0.1 diagnostic row (c′ ), in                              no ranking advantage over the detection score for detector-level
+Appendix Table C.3.                                                                         gating in E3.
+
+ Condition                      RGB MOTA ↑   IR MOTA ↑   ECE ↓   UAUCvac ↑   UAUC1−conf ↑      Calibration. As a calibration diagnostic, the decision-level ev-
+ (a) MMA-SORT DefConv              64.28       80.74     0.051       —          0.959       idential conditions (d, e) reach detection-level ECE 0.035–0.036,
+ (b) MMA-SORT STN                  64.22       79.09     0.052       —          0.964
+ (c) Evidential + ADFM              0.02        1.22     0.475     0.817        0.893       below the retrained baselines (0.051–0.052) and the temperature-
+ (d) Evidential + Average          55.91         —       0.035     0.960        0.957       scaled baseline (0.058), whereas the evidential-head-with-ADFM
+ (e) Evidential + DS Fusion        56.57         —       0.036     0.972        0.959
+ (f) Evidential + DS + Gating      56.57         —       0.036     0.972        0.959       condition (c) is poorly calibrated (ECE 0.475, Table 3).
+ (g) Baseline + TempScale          62.16       79.88     0.058       —          0.944
+
+                                                                                               Gating. Temporal gating (condition f) is non-operational: its
+                                                                                            tracker output is identical to that of (e). The gate compares, per
+    Confidence-scale collapse. Replacing the sigmoid heads with evi-                        frame and stream, the mean vacuity over anchors with objectness
+dential heads while retaining ADFM (condition c) collapses tracking                         above 0.1 against hysteresis thresholds (𝜏high = 0.65, 𝜏low = 0.40,
+at the published detection threshold, with RGB MOTA falling to 0.02                         𝑁 = 8); the gate-off condition is never met, no stream is skipped,
+and IR to 1.22. The detections are not lost: at a negligible threshold                      and (f) reduces exactly to (e). Anchor-level vacuity is strongly bi-
+(conf = 0.001) the evidential head produces 23,743 detections that                          modal (for the RGB stream of (e), 42% of anchors below 0.02 and
+overlap a ground-truth box (Table E.7), but almost none survive                             37% above 0.98), leaving little middle range for threshold-based
+tracking: recall is 0.3% at conf = 0.1 (condition c′ , where new tracks                     gating.
+still require a score above 0.7) and 0.1% at conf = 0.3 (condition c),
+while the baseline retains 78.5% recall at conf = 0.3. A plausible                             Temperature scaling. Temperature scaling of the baseline (condi-
+explanation is that the threshold obj × cls ≥ 0.3 is calibrated to                          tion g) confirms the detector is already well-calibrated: it slightly
+sigmoid magnitudes, whereas the Dirichlet-mean scores 𝑝ˆ𝑘 = 𝛼𝑘 /𝑆                           worsens ECE (0.058 vs. 0.051), with a 𝑇 = 0.626 fitted on the tune
+are compressed toward 1/𝐾; however, conditions (d) and (e) use                              split that sharpens rather than softens the scores. Because the 0.3
+the same scores and do not show this collapse, so the cause was                             tracking threshold and the 0.001 analysis floor are applied after
+not isolated.                                                                               scaling, it also changes tracking (RGB MOTA 62.16 versus 64.28)
+                                                                                            and the set of analysed detections (41,000 versus 102,801).
+   Decision-level fusion. Moving the fusion to decision level (condi-
+tions d, e) restores tracking to within range of the baseline without                          Crop-level control. In the exploratory crop-level control (Sec-
+matching it. Probability averaging (d) reaches RGB MOTA 55.91                               tion 3.6), vacuity ranks errors above chance on isolated detection
+and DS combination (e) 56.57, both retaining RGB box geometry                               crops but worse than over all detections of the same model: UAUC
+and discarding the IR coordinate frame, so per-stream IR metrics                            0.714 (sequence-clustered 95% CI [0.684, 0.736]) for the averaging-
+are undefined for these conditions. DS sits 0.65 MOTA above aver-                           trained checkpoint and 0.605 ([0.554, 0.646]) for the DS-trained
+aging (single training seed, no interval) with comparable HOTA,                             checkpoint, against 0.960 and 0.972 over all detections. The small-
+IDF1, and calibration. Both fall below the RGB baseline (64.28) and                         object stratum that dominates the benchmark follows the aggregate
+well below IR (80.74): averaging improves recall over the RGB base-                         (0.732 and 0.583); the medium and large strata are sparse (Appendix
+line (80.8% versus 78.5%, 653 fewer misses) but introduces 2,851                            Table E.4). Isolating the detected object therefore lowers vacuity’s
+additional false positives and 147 additional identity switches, and                        error ranking.
+the false-positive cost dominates (Table E.7). A possible cause is
+that aligned RGB and IR boxes do not coincide exactly, creating                             5   Discussion
+duplicate and offset tracks; this was not tested. With a single focal
+class the DS conflict 𝐶 is structurally zero, and the disagreement                          The results reveal a clear asymmetry across the three investigated
+proxy 𝐷 = |𝑝 rgb − 𝑝 ir | correlates only weakly with the fused un-                         components. Dempster–Shafer (DS) fusion provides no advantage
+certainty (𝑟 = −0.14), so the conflict-driven down-weighting that                           over standard fusion. In E2, its performance is statistically indistin-
+distinguishes DS from averaging never activates.                                            guishable from probability averaging, and in E3 the two rules differ
+                                                                                            by less than one MOTA point in a single training seed (Section 4).
+   Detection-level uncertainty. Over all detections, vacuity ranks                          These findings indicate that the additional uncertainty-aware fu-
+errors well in the decision-level conditions (UAUC 0.960 for d, 0.972                       sion mechanism does not translate into improved predictive per-
+for e), on par with one minus the detection score (0.957, 0.959) and                        formance under the evaluated conditions.
+    The evidential training objective shows a mixed effect. In E1,          0.60 versus 0.96 and 0.97; Section 4), so isolating the object does
+where the conditions differ only in the detector’s objectness and           not yield a better error signal than the detection pipeline already
+classification terms, evidential deep learning (EDL) does not im-           provides.
+prove tracking accuracy (Acc 0.562 versus 0.572) and roughly triples
+the tracker-on-absent rate, which here means more boxes on target-
+absent frames (290 versus 80; Section 4). In E2, evidential heads
+trained on the frozen backbones improve classification accuracy by          5.2    Why Dempster-Shafer Fusion’s Advantages
+4.8 pp over Late Fusion. The evidential uncertainty measure itself                 Did Not Translate
+adds little: in E2 vacuity ranks errors no better than the predictive       DS fusion is a principled method, but its theoretical advantage
+entropy of the Dirichlet mean, in E3 it ranks detection errors about        did not translate into empirical gains here. That advantage is
+as well as the detection score overall and nominally worse among            conditional on conflict that distinguishes a reliable modality from
+confident detections, and E1 has too few false positives to assess          an unreliable one; absent such conflict, DS has no mechanism to
+it. The results therefore separate two effects that are often treated       outperform a plain average. The reason is structural: Dempster’s
+jointly in evidential formulations: the effect of training evidential       rule treats agreement between modalities as independent corrob-
+heads and the inference-time information provided by vacuity.               oration and sharpens concordant evidence rather than averaging it.
+    Uncertainty-driven sensor management likewise provides no               Two mechanisms are observed directly, and a third is plausible but
+meaningful efficiency benefit under the evaluated settings. In E2,          untested. First, redundancy: where modalities observe the same
+gating does not reduce latency because the benchmark evaluates ev-          scene — E2 under clean conditions, RGB and IR throughout E3 —
+ery modality encoder before the gating decision is made. Moreover,          evidence accumulation has little to arbitrate, and the parameter-free
+accuracy deteriorates once the skip rate moves beyond a narrow              average captures the available benefit without the combination
+low-skip regime. In E3 the gate never engaged; anchor-level vacuity         rule’s overhead. Second, the conflict mechanism never activates: in
+is strongly bimodal, leaving little middle range for threshold-based        E2, inter-modal conflict 𝐶 approaches but stays below the fallback
+sensor selection. Taken together, evidential heads improved classi-         threshold under standard noise and only marginally exceeds it
+fication accuracy in E2 but not tracking accuracy in E1, and neither        under the all-noise foil, where the fallback fires without rescuing
+DS-based uncertainty fusion nor vacuity-driven sensor gating pro-           the collapse; in E3, with a single focal class, 𝐶 is structurally zero,
+vides a consistent advantage in the examined multimodal detection           and the disagreement proxy 𝐷 correlates only weakly with the
+settings.                                                                   fused uncertainty, so the uncertainty-driven down-weighting that
+                                                                            motivates DS does not occur. Third, in E3 the decision-level fusion
+                                                                            of spatially-registered detections may impose a localisation and
+5.1    Evidential Uncertainty at the Detection
+                                                                            duplication penalty: both fusion rules stay below the stronger
+       versus Classification Level                                          modality in MOTA and roughly double the identity switches of
+The central finding of this study is that evidential uncertainty adds       the RGB baseline (291 and 270 versus 144), but the duplication
+no error-ranking information beyond simpler signals: predictive             mechanism was not tested. The single-class degeneracy runs
+entropy in classification and the detection score in detection. In E2’s     deeper than the conflict term: with one focal class the naive EDL
+balanced per-segment binary classification, predictive entropy from         objective is itself identically zero (Section 3.2), so both formalisms —
+the Dirichlet mean ranks errors well (UAUC 0.94), although vacuity          DS conflict and the evidential loss — require an explicit background
+adds nothing beyond it and the errors concentrate in a few clips, so        hypothesis to be non-trivial in single-class detection.
+the ranking advantage over the sigmoid baseline is not established
+at the clip level. At the E3 detection level, vacuity over all detections
+ranks errors about as well as the detection score (UAUC 0.96–0.97
+versus 0.96), but this aggregate is dominated by easy low-score             5.3    Practical Implications
+errors. Among detections above the operating threshold, vacuity             These results suggest a default ordering of methods for the
+still ranks errors above chance but nominally below the detection           redundant-sensor, imbalanced-detection systems studied here.
+score (0.82 versus 0.87, overlapping intervals), and with ADFM it           At the classification level, evidential heads trained on frozen
+is at chance. E1 has too few false positives (5–6) to assess either         backbones improved accuracy at no inference cost (E2); in tracking
+signal.                                                                     (E1) they did not. For fusing redundant modalities, parameter-free
+   Standard EDL is known to be unreliable under the extreme class           averaging matches DS combination in accuracy at lower complex-
+imbalance of object detection [5, 10]. The results here are consistent      ity and should be the default; DS earns its overhead only where
+with a milder form of this: neither vacuity nor the detection scores        modalities are genuinely complementary and carry a conflict signal
+fail in aggregate (UAUC 0.96–0.97 for the decision-level conditions         with dynamic range. Where the practical concern is calibrated
+and the sigmoid baselines), but among confident detections the              confidence, temperature scaling reached the calibration of the best
+signals of these conditions rank errors above chance yet far from           evidential conditions at lower cost (E2). And in dense detection
+perfectly (0.82–0.87), vacuity offers no advantage over the detection       regimes, no predictive-uncertainty signal — evidential vacuity or
+score, and with ADFM vacuity is at chance (0.49).                           detection confidence — should be used to gate sensors or filter false
+   The exploratory crop-level control points the same way. Re-              positives without prior validation on the target distribution: a high
+evaluated on isolated detection crops with the same frozen weights,         aggregate AUROC, dominated by easy low-score errors, does not
+vacuity ranks errors worse than over all detections (UAUC 0.71 and          show that a signal separates confident false positives.
+5.4    Relation to Prior Work                                             conflict-zone incursions should not obscure that. Two findings carry
+Li et al. [17] and Shao et al. [23, 24] demonstrated that DS and          specific ethical weight. First, the evaluation of uncertainty signals
+uncertainty-aware fusion stabilise multispectral pedestrian detec-        is safety-relevant. An operator who trusted evidential vacuity to
+tion and 3D object detection respectively. Most directly, Suttorp et      flag false positives — the use case the framework set out to enable
+al. [27] report a closely related null result in RGB–thermal anti-UAV     — would be relying on an aggregate AUROC dominated by easy
+perception: multimodal evidential fusion improves over either sin-        low-score errors; among confident detections, where targeting deci-
+gle stream, but conflict-discounted belief fusion is empirically indis-   sions are made, vacuity ranked errors no better than the detection
+tinguishable from undiscounted averaging because the benchmark            score. Such signals need validation on the target distribution before
+produces almost no inter-modal conflict. The present results extend       use inside a high-stakes decision loop. Second, the benchmarks are
+that boundary across different sensor combinations and task levels:       documented by their creators, but consent for individuals inciden-
+in the settings examined here — redundant modality pairs, extreme         tally captured on camera is not; accordingly, all conclusions are
+detection-level class imbalance, and, for E3, a single focal class that   reported under reproduced conditions on public data, and no claim
+nulls the conflict term — the conditions evidence-combination rules       of field-validated robustness is made.
+exploit are absent, so DS confers no advantage over averaging. The
+GMU comparison fits this picture: the reproduced GMU collapses
+                                                                          6   Conclusion
+to near-majority accuracy (Section 4). The gate’s softmax weights
+collapsed to [Audio=0.00, Video=1.00, RF=0.00] on both clean and          This study asked whether EDL heads, DS evidence fusion, and
+noisy data: the GMU reached 100% on clean inputs, so the gate             uncertainty-driven gating improve detection accuracy, multi-modal
+never learned to fall back when video degrades at test time.              robustness, and computational efficiency in anti-UAV systems. The
+                                                                          controlled ablation across three benchmarks returns an asymmetric
+5.5    Validity and Reliability                                           answer: evidential heads improve classification accuracy but not
+                                                                          tracking accuracy (E1), and their uncertainty adds no usable signal
+   Reproducibility. The E2 and E3 baselines were not reproducible
+                                                                          beyond predictive entropy or the detection score; DS fusion fails
+as published, and E1 deviates in its evaluation protocol; the docu-
+                                                                          to improve multi-modal robustness over simple averaging, and
+mented repairs (Appendix D) are a prerequisite for any valid mea-
+                                                                          uncertainty-driven gating yields no computational-efficiency gain.
+surement. Because each baseline was repaired toward its published
+                                                                              Dempster–Shafer (DS) fusion is theoretically principled, but it
+behaviour before the evidential components were introduced, the
+                                                                          did not significantly outperform probability averaging in the evalu-
+negative results cannot be attributed to weakened baselines — a
+                                                                          ated settings. In E2, DS fusion achieved 97.53% accuracy compared
+controlled retrained baseline is the comparator in every ablation
+                                                                          with 97.20% for probability averaging (one-sided 𝑝 = 0.332), and
+(for E3, Stage 2 of the baselines is retrained under the same protocol
+                                                                          in E3 the two differed by less than one RGB MOTA point (56.57
+as the evidential conditions).
+                                                                          vs. 55.91, single seed). This lack of improvement is consistent with
+   Statistical reliability. The effective sample size is bounded by       the structure of the data: the modalities are largely redundant, con-
+independent clips or sequences, not by segments or frames. The E2         flict exhibits little dynamic range in E2, and conflict is structurally
+clip-clustered bootstrap (𝑛 = 33) widens confidence intervals three-      zero in the single-class setting of E3. Under such conditions, DS
+to six-fold relative to naive segment-level intervals; both evidential    fusion has little opportunity to exploit inter-modal disagreement
+gains over Late Fusion (with averaging and with DS) survive this          and performs no better than simple averaging.
+correction. E1 evaluates 50 validation sequences, and E3 reports              The evidential formulation produced clearer benefits in classi-
+single-seed tracking, so the small DS-versus-averaging MOTA dif-          fication than in detection. In E2, evidential heads trained on the
+ference in E3 (0.65 points) is not claimed in either direction. The       frozen backbones improved accuracy by 4.8 percentage points, with
+quantitative margins are thus setting-specific.                           the gain remaining robust under a clip-clustered bootstrap analy-
+                                                                          sis; their entropy also ranked classification errors better than the
+   Generalisability and scalability. Degradation is synthetic             sigmoid baseline, although this difference was not significant at
+throughout (additive noise on audio; flip, rotation, colour jit-          the clip level. In E1, replacing the detector’s objectness and classi-
+ter, blur and salt-and-pepper noise on video; spectrogram-domain          fication terms did not improve tracking accuracy (0.562 vs. 0.572)
+rather than I/Q-level perturbation for RF), E3 fuses only two             and roughly tripled the tracker-on-absent rate, which here means
+modalities, and results are specific to the three benchmarks. The         more boxes on target-absent frames. These results did not translate
+negative findings on DS fusion and gating are expected to gener-          into reliable false-positive reduction through epistemic uncertainty.
+alise to other redundant-modality, imbalanced-detection settings,         At the detection level, vacuity ranks errors about as well as the
+since they follow from structural properties (redundancy, class           detection score over all detections, a figure dominated by easy low-
+imbalance, a single focal class) rather than from tuning; the E2          score errors, and nominally worse among confident detections. An
+accuracy gain of the evidential heads is consistent with the broader      exploratory crop-level control shows that isolating detected objects
+evidential-learning literature [10, 22].                                  lowers this ranking.
+                                                                              Per-modality uncertainty also proved unsuitable as a practical
+5.6    Ethical Considerations                                             control signal for sensor management. In E2, gating preserved
+Counter-UAS is a dual-use defence technology: the same detection-         accuracy only when the mechanism was nearly inactive and re-
+fusion pipeline that protects civilian airspace can be directed at        duced accuracy by 5.7 percentage points at the selected operating
+any airborne target, and the study’s framing around airport and           point. In E3, the gating mechanism did not engage at all. Moreover,
+no latency reduction was realised because the benchmark evalu-                           [13] Hexiang Hao, Yueping Peng, Zecong Ye, Baixuan Han, Xuekai Zhang, Wei Tang,
+ates every modality encoder before the gating decision is made.                               Wenchao Kang, and Qilong Li. 2025. A High Performance Air-to-Air Unmanned
+                                                                                              Aerial Vehicle Target Detection Model. Drones 9, 2 (Feb. 2025). https://www.
+These findings indicate that, although evidential heads can improve                           mdpi.com/2504-446X/9/2/154
+classification accuracy, the evaluated uncertainty signals are not                       [14] Nan Jiang, Kuiran Wang, Xiaoke Peng, Xuehui Yu, Qiang Wang, Junliang Xing,
+                                                                                              Guorong Li, Guodong Guo, Qixiang Ye, Jianbin Jiao, Jian Zhao, and Zhenjun Han.
+sufficiently reliable or operationally informative to support either                          2023. Anti-UAV: A Large-Scale Benchmark for Vision-Based UAV Tracking. IEEE
+improved fusion or efficient sensor selection.                                                Transactions on Multimedia 25 (2023), 486–500. doi:10.1109/TMM.2021.3128047
+   These answers are qualified by the study’s limitations: degra-                        [15] Chiranjeevi Kumar and Ozkan Giridhar. 2024. UAV Detection Multi-sensor
+                                                                                              Data Fusion. Journal of Research in Science and Engineering 6 (July 2024), 6–12.
+dation was synthetic, E1 was evaluated on validation rather than                              doi:10.53469/jrse.2024.06(07).02
+withheld test sequences, E2’s effective sample size is 33 indepen-                       [16] Balaji Lakshminarayanan, Alexander Pritzel, and Charles Blundell. 2017. Sim-
+dent clips, and E3 reports single-seed tracking with a two-modality                           ple and Scalable Predictive Uncertainty Estimation using Deep Ensembles.
+                                                                                              In Advances in Neural Information Processing Systems, Vol. 30. Curran As-
+fusion. The quantitative margins are therefore setting-specific.                              sociates, Inc.     https://proceedings.neurips.cc/paper_files/paper/2017/hash/
+   Relative to the gap identified in Section 2, the central contribu-                         9ef2ed4b7fd2c810847ffa5fa85bce38-Abstract.html
+                                                                                         [17] Qing Li, Changqing Zhang, Qinghua Hu, Pengfei Zhu, Huazhu Fu, and Lei Chen.
+tion is to characterise where uncertainty-aware methods help and                              2024. Stabilizing Multispectral Pedestrian Detection With Evidential Hybrid
+where they do not, and to separate the effect of training evidential                          Fusion. IEEE Transactions on Circuits and Systems for Video Technology 34, 4
+heads from the evidential uncertainty they are usually packaged                               (April 2024), 3017–3029. doi:10.1109/TCSVT.2023.3306870
+                                                                                         [18] Shihan Liu, Tianyang Xu, Xue-Feng Zhu, Xiao-Jun Wu, and Josef Kittler. 2025.
+with: the heads improve classification accuracy, while their vacuity                          Learning adaptive detection and tracking collaborations with augmented UAV
+adds nothing beyond predictive entropy in the primary classifi-                               synthesis for accurate anti-UAV system. Expert Systems with Applications 282
+cation conditions and ranks detection errors about as well as the                             (July 2025), 127679. doi:10.1016/j.eswa.2025.127679
+                                                                                         [19] Yu Luo, Hao Cha, Tingting Fu, Huatao Tang, and Bin Tian. 2025. Adaptive
+detection score overall but less well among confident detections.                             Multi-Feature Fusion-Based UAV Detection and Tracking Collaboration Frame-
+Future work should test imbalance-aware evidential formulations                               work Trigger Mechanism. In 2025 IEEE 7th Advanced Information Management,
+                                                                                              Communicates, Electronic and Automation Control Conference (IMCEC), Vol. 7.
+(e.g. heatmap-level uncertainty), evaluate uncertainty signals specif-                        1103–1107. doi:10.1109/IMCEC66174.2025.11331589 ISSN: 2693-2776.
+ically on confident false positives, and evaluate DS on sensor pairs                     [20] Krzysztof Nieczypor and Sławomir Matuszak. 2025. Game of drones: the produc-
+with genuine inter-modal conflict.                                                            tion and use of Ukrainian battlefield unmanned aerial vehicles. Technical Report.
+                                                                                              Centre for Eastern Studies (OSW). https://www.osw.waw.pl/en/publikacje/osw-
+                                                                                              commentary/2025-10-14/game-drones-production-and-use-ukrainian-
+                                                                                              battlefield-unmanned
+References                                                                               [21] Tamsin Paternoster and Noa Schumann. 2025.              Fact-checking Europe’s
+ [1] 2025.      The Russia-Ukraine Drone War: Innovation on the Frontlines and                ’drone problem’: Why are airports closing?               euronews (Nov. 2025).
+     Beyond. Technical Report. Center for Strategic and International Stud-                   https://www.euronews.com/my-europe/2025/11/20/fact-checking-europes-
+     ies.      https://www.csis.org/analysis/russia-ukraine-drone-war-innovation-             drone-problem-why-are-airports-shuttering-over-drone-sightings Running
+     frontlines-and-beyond                                                                    Time: 119960 Section: my-europe_europe-decoded.
+ [2] Ildi Alla, Selma Yahia, and Valeria Loscri. 2025. TRIDENT: Tri-modal Real-time      [22] Murat Sensoy, Lance Kaplan, and Melih Kandemir. 2018. Evidential Deep
+     Intrusion Detection Engine for New Targets. doi:10.48550/arXiv.2504.06417                Learning to Quantify Classification Uncertainty. doi:10.48550/arXiv.1806.01768
+     arXiv:2504.06417 [cs].                                                                   arXiv:1806.01768 [cs].
+ [3] Yifei Dong, Fengyi Wu, Sanjian Zhang, Guangyu Chen, Yuzhi Hu, Masumi Yano,          [23] Zhimin Shao, Weibei Dou, and Yu Pan. 2024. Dual-level Deep Evidential Fusion:
+     Jingdong Sun, Siyu Huang, Feng Liu, Qi Dai, and Zhi-Qi Cheng. 2025. Securing             Integrating multimodal information for enhanced reliable decision-making in
+     the Skies: A Comprehensive Survey on Anti-UAV Methods, Benchmarking, and                 deep learning. Information Fusion 103 (March 2024), 102113. doi:10.1016/j.inffus.
+     Future Directions. doi:10.48550/arXiv.2504.11967 arXiv:2504.11967 [cs].                  2023.102113
+ [4] Janusz Dudczyk, Roman Czyba, and Krzysztof Skrzypczyk. 2022. Multi-Sensory          [24] Zheng Shao, Hai Wang, Yingfeng Cai, Long Chen, and Yicheng Li. 2025. UA-
+     Data Fusion in Terms of UAV Detection in 3D Space. Sensors 22, 12 (June 2022).           Fusion: Uncertainty-Aware Multimodal Data Fusion Framework for 3-D Object
+     https://www.mdpi.com/1424-8220/22/12/4323                                                Detection of Autonomous Vehicles. IEEE Transactions on Instrumentation and
+ [5] Nikita Durasov, Rafid Mahmood, Jiwoong Choi, Marc T. Law, James Lucas, Pascal            Measurement 74 (2025), 1–16. doi:10.1109/TIM.2025.3548184
+     Fua, and Jose M. Alvarez. 2024. Uncertainty Estimation for 3D Object Detection      [25] Shizun Sun, Bo Mo, Junwei Xu, Dawei Li, Jie Zhao, and Shuo Han. 2024. Multi-
+     via Evidential Learning. doi:10.48550/arXiv.2410.23910 arXiv:2410.23910 [cs].            YOLOv8: An infrared moving small object detection model based on YOLOv8 for
+ [6] Chaim Chai Elchik, Fatemeh Karimi Nejadasl, Seyed Sahand Mohammadi Ziabari,              air vehicle. Neurocomputing 588 (July 2024), 127685. doi:10.1016/j.neucom.2024.
+     and Ali Mohammed Mansoor Alsahag. 2025. A Framework for Multi-View                       127685
+     Multiple Object Tracking using Single-View Multi-Object Trackers on Fish Data.      [26] Yiming Sun, Bing Cao, Pengfei Zhu, and Qinghua Hu. 2022. Drone-Based RGB-
+     doi:10.48550/arXiv.2505.17201 arXiv:2505.17201 [cs.CV].                                  Infrared Cross-Modality Vehicle Detection Via Uncertainty-Aware Learning.
+ [7] Niels G. Faber, Seyed Sahand Mohammadi Ziabari, and Fatemeh Karimi Najadasl.             IEEE Transactions on Circuits and Systems for Video Technology 32, 10 (Oct. 2022),
+     2024. Leveraging Foundation Models via Knowledge Distillation in Multi-Object            6700–6713. doi:10.1109/TCSVT.2022.3168279
+     Tracking: Distilling DINOv2 Features to FairMOT. doi:10.48550/arXiv.2407.18288      [27] Sharanda Suttorp, Seyed Sahand Mohammadi Ziabari, and Ali Mohammed Man-
+     arXiv:2407.18288 [cs.CV].                                                                sour Alsahag. 2026. Uncertainty-Aware Multimodal Anti-UAV Detection via
+ [8] Alan Frid, Yehuda Ben-Shimol, Erez Manor, and Shlomo Greenberg. 2024. Drones             Evidential Fusion and Conflict-Discounted Belief Aggregation. doi:10.48550/
+     Detection Using a Fusion of RF and Acoustic Features and Deep Neural Networks.           arXiv.2608.29235 arXiv:2608.29235 [cs.CV].
+     Sensors 24, 8 (April 2024). https://www.mdpi.com/1424-8220/24/8/2427                [28] Fredrik Svanström, Fernando Alonso-Fernandez, and Cristofer Englund. 2021. A
+ [9] Yarin Gal and Zoubin Ghahramani. 2016. Dropout as a Bayesian Approximation:              dataset for multi-sensor drone detection. Data in Brief 39 (Dec. 2021), 107521.
+     Representing Model Uncertainty in Deep Learning. In Proceedings of The 33rd              doi:10.1016/j.dib.2021.107521 arXiv:2111.01888 [cs].
+     International Conference on Machine Learning. https://proceedings.mlr.press/        [29] Guangyu Wu, Fuhui Zhou, Kai Kit Wong, and Xiang-Yang Li. 2024. A Vehicle-
+     v48/gal16.html                                                                           Mounted Radar-Vision System for Precisely Positioning Clustering UAVs. IEEE
+[10] Junyu Gao, Mengyuan Chen, Liangyu Xiang, and Changsheng Xu. 2025. A                      Journal on Selected Areas in Communications 42, 10 (Oct. 2024), 2688–2703. doi:10.
+     Comprehensive Survey on Evidential Deep Learning and Its Applications. IEEE              1109/JSAC.2024.3414610
+     Transactions on Pattern Analysis and Machine Intelligence (2025), 1–20. doi:10.     [30] Zhenyuan Xiao, Yizhuo Yang, Guili Xu, Xianglong Zeng, and Shenghai Yuan. 2024.
+     1109/TPAMI.2025.3625258                                                                  AV-DTEC: Self-Supervised Audio-Visual Fusion for Drone Trajectory Estimation
+[11] Yasmine Ghazlane, El Hilali Alaoui Ahmed, and Medromi Hicham. 2024. Real-                and Classification. doi:10.48550/arXiv.2412.16928 arXiv:2412.16928 [cs].
+     time lightweight drone detection model: Fine-grained Identification of four types   [31] Tianyang Xu, Jinjie Gu, Xuefeng Zhu, XiaoJun Wu, and Josef Kittler. 2025. A
+     of drones based on an improved Yolov7 model. Neurocomputing 596 (Sept. 2024),            Tri-Modal Dataset and a Baseline System for Tracking Unmanned Aerial Vehicles.
+     127941. doi:10.1016/j.neucom.2024.127941                                                 doi:10.48550/arXiv.2511.18344 arXiv:2511.18344 [cs].
+[12] Chuan Guo, Geoff Pleiss, Yu Sun, and Kilian Q. Weinberger. 2017. On Calibration     [32] Yizhuo Yang, Shenghai Yuan, Jianfei Yang, Thien Hoang Nguyen, Muqing Cao,
+     of Modern Neural Networks. In Proceedings of the 34th International Conference           Thien-Minh Nguyen, Han Wang, and Lihua Xie. 2024. AV-FDTI: Audio-visual
+     on Machine Learning. https://proceedings.mlr.press/v70/guo17a.html                       fusion for drone threat identification. Journal of Automation and Intelligence 3, 3
+     (Sept. 2024), 144–151. doi:10.1016/j.jai.2024.06.002
+[33] Shenghai Yuan, Yizhuo Yang, Thien Hoang Nguyen, Thien-Minh Nguyen, Jianfei
+     Yang, Fen Liu, Jianping Li, Han Wang, and Lihua Xie. 2024. MMAUD: A Compre-
+     hensive Multi-Modal Anti-UAV Dataset for Modern Miniature Drone Threats. In
+     2024 IEEE International Conference on Robotics and Automation (ICRA). 2745–2751.
+     doi:10.1109/ICRA57147.2024.10610957 arXiv:2402.03706 [cs].
+[34] Jianyu Zhao, Yukun Wang, Ye Zhang, Hanyun Wang, and Yulan Guo. 2024.
+     Uncertainty-Aware Cross-Modality Fusion for Visible-Infrared Object Detection.
+     In 2024 International Conference on Digital Image Computing: Techniques and
+     Applications (DICTA). 117–125. doi:10.1109/DICTA63115.2024.00029
+[35] Xue-Feng Zhu, Tianyang Xu, Jian Zhao, Jia-Wei Liu, Kai Wang, Gang Wang,
+     Jianan Li, Qiang Wang, Lei Jin, Zheng Zhu, Junliang Xing, and Xiao-Jun Wu.
+     2023. Evidential Detection and Tracking Collaboration: New Problem, Benchmark
+     and Algorithm for Robust Anti-UAV System. doi:10.48550/arXiv.2306.15767
+     arXiv:2306.15767 [cs].
+A   Training and Inference Protocols
+
+Table A.1: Baseline selection. Each baseline confines evidential reasoning (if present) to downstream modules, leaving detection
+heads with standard sigmoid outputs. This is the structural gap EviDS-UAV is designed to investigate.
+
+    Experiment         Baseline                    Dataset                 Selection rationale
+    E1                 EDTC [35]                   AntiUAV600              Developed by the AntiUAV600 authors; foundational detection-tracking
+                                                                           collaboration paradigm. Ranks 2nd on the AntiUAV600 leaderboard be-
+                                                                           hind ADTC [18], which extends EDTC without modifying the evidential
+                                                                           component; both outperform standard trackers by >20 pp Acc. Neither
+                                                                           applies EDL to the detector.
+    E2                 TRIDENT [2]                 TRIDENT                 The only published tri-modal (RGB + audio + RF) drone classifier. De
+                                                                           facto baseline by construction: no competing method exists on this
+                                                                           dataset. While GMU fusion is reproduced, it collapses (serving as a
+                                                                           cautionary baseline); thus, Late Fusion (92.42%) serves as the primary
+                                                                           comparator. Both lack per-sensor reliability modelling.
+    E3                 MMA-SORT [31]               MM-UAV                  Baseline for the MM-UAV benchmark, reproducing the published ADFM
+                                                                           channel-attention fusion. ADFM’s weighting carries no per-stream
+                                                                           reliability signal, so a degraded stream (IR under thermal crossover,
+                                                                           RGB in low light or smoke) keeps an attention weight uncorrelated
+                                                                           with its reliability — the structural gap EviDS-UAV targets. MM-UAV’s
+                                                                           small targets and high RGB/IR redundancy extend the imbalance and
+                                                                           redundancy themes examined in E1 and E2.
+
+
+
+Table A.2: E1 training and inference protocol. Only the YOLOv5s detector is retrained; the CvT tracker uses the released Stage-2
+checkpoint throughout.
+
+                                     Training                                          Inference
+            Input                    Thermal IR frames with GT bounding boxes from     Thermal IR video sequences (50 val sequences)
+                                     270 training sequences
+            Model                    YOLOv5s (sigmoid or EDL head variant)             Full EDTC pipeline: YOLOv5s detector + CvT
+                                                                                       tracker
+            Output                   Trained detector checkpoint                       Per-frame bounding box predictions + confi-
+                                                                                       dence/uncertainty scores
+            Splits                   270 train / 30 tune (fixed seed 42)               50 official validation sequences (held-out)
+            Epochs                   20 (matching Zhu et al. [35])                     —
+            GT usage                 Bounding box supervision for detector training    IoU-based Acc computation; per-frame presence
+                                                                                       flags for absence penalty
+            Checkpoints              Best YOLOv5 fitness (0.1 mAP50 + 0.9 mAP50:95 )   Released CvT tracker (best.pt); detector check-
+                                     on 30 tune sequences                              point selected per condition
+Table A.3: E2 training and inference protocol. Unimodal models are trained first; fusion models train only the fusion head with
+frozen backbones. Evaluation operates at the segment level (0.25 s intervals).
+
+                                 Training                                               Inference
+            Input                Per-modality features from 212 training clips          Per-modality features from 33 test clips (1,320
+                                 (clean, no augmentation), segmented into 0.25 s        segments), with noise applied at test time to audio
+                                 intervals                                              and video
+            Stage 1              Train 5 unimodal models independently (Ta-             —
+                                 ble A.5)
+            Stage 2              Train the fusion head (GMU, late fusion) or, for       Full pipeline: frozen backbones feed the heads,
+                                 the evidential conditions, one evidential head         then fusion, then a per-segment binary prediction
+                                 per modality with LEDL (KL annealing over 500
+                                 optimiser steps, ≈6.6 of 30 epochs), all with
+                                 frozen Stage-1 backbones; DS and averaging are
+                                 parameter-free
+            Output               Unimodal + fusion checkpoints                          Per-segment binary prediction + per-modality
+                                                                                        uncertainty scores
+            Noise                Not applied during training (trained on clean          Additive noise to audio (librosa); random flip,
+                                 data)                                                  rotation, colour jitter, blur, and salt-and-pepper
+                                                                                        noise on video; RF evaluated clean only (see Sec-
+                                                                                        tion D)
+            GT usage             Binary drone/background labels for BCE or LEDL         Segment-level accuracy, macro-F1, ECE
+
+Table A.4: E3 training and inference protocol. Training follows a two-stage procedure: Stage 1 pretrains the full dual-stream
+YOLOX-s backbone with sigmoid heads; Stage 2 fine-tunes the detection heads (and ADFM where it is retained, conditions a–c)
+with the backbone, FPN, and OGAA alignment frozen; DS and averaging fusion are parameter-free. Inference uses the full
+MMA-SORT pipeline with event-based identity association.
+
+                                 Training                                               Inference
+            Input               Paired RGB and IR frames with COCO-format               Paired RGB and IR video from 121 test sequences;
+                                bounding box annotations from 1,080 training            event camera data for tracking association only
+                                sequences; no data augmentation (no Mosaic, no
+                                mixup, no random resizing)
+            Stage 1             Train dual-stream YOLOX-s (backbone + FPN               —
+                                + sigmoid heads) for 100 epochs; AdamW with
+                                betas (0.9, 0.999)
+            Stage 2             Fine-tune the detection heads (sigmoid or ev-           Full MMA-SORT pipeline: dual-stream YOLOX-
+                                idential) for 50 epochs (40 for STN, as in the          s detector + tracking with event-based identity
+                                authors’ released configuration) with the back-         association; detection threshold conf = 0.3 (match-
+                                bone, FPN, and OGAA alignment frozen; ADFM              ing published final_def.sh)
+                                is trained only where retained (conditions a–c),
+                                while DS and averaging are parameter-free. Evi-
+                                dential heads use LEDL with KL annealing over
+                                10 epochs
+            Output              Trained Stage-2 detector checkpoint (best AP50          Per-frame bounding box predictions, per-
+                                on 120 tune sequences)                                  modality confidence/uncertainty scores, and
+                                                                                        tracking trajectories
+            Splits               1,080 train / 120 tune / 121 test (tune split = 10%    121 official test sequences (MM-UAV toolkit eval-
+                                 of official 1,200 training sequences; fixed seed 42)   uation)
+            GT usage             Bounding box supervision for regression; binary        MOTA, HOTA, IDF1, IDs via MM-UAV toolkit;
+                                 presence labels for LEDL or sigmoid BCE                detection-level ECE and UAUC as in E1–E2
+            Checkpoints          Stage-1 weights loaded from yolox_s_2_stream           Retrained Stage-2 weights for all conditions; (f)
+                                 (published) and frozen; Stage-2 checkpoint se-         uses the checkpoint of (e), (g) that of (a) with 𝑇
+                                 lected per condition by AP50 on the tune split (se-    fitted on the tune split
+                                 lected epochs: DefConv 18/50, STN 39/40, ADFM
+                                 32/50, Average 12/50, DS 14/50)
+Table A.5: TRIDENT unimodal architectures (E2). Each modality is trained independently; backbone weights are frozen during
+fusion training. The RF backbone uses 3D convolutions architecturally, but operates with a temporal depth of 1 frame per
+0.25 s segment (4 FPS × 0.25 s = 1).
+
+                          Modality        Segment input                                 Backbone(s)                         Head
+                          RGB Video       7 frames × 112 × 112 RGB                      Inflated 3D ResNet-10 / MobileNet   Sigmoid
+                          Audio           0.25 s WAV → MFCC (1 × 40 × 40)               LeNet / VGG-19                      Sigmoid
+                          RF              1 spectrogram × 112 × 112                     Inflated 3D ResNet-10†              Sigmoid
+                           † Temporal depth = 1; the 3D architecture reduces to 2D convolution in practice.
+
+                           RF MobileNet variant omitted (5 unimodal models trained, not 6).
+B   Ablation Configurations
+
+Table B.1: E1 ablation conditions. All conditions use the same 270/30/50 data split, the same CvT tracker checkpoint, and the
+same evaluation protocol.
+
+                   Cond.     Label                         Description
+                      (a)    Sigmoid-270                   YOLOv5s with sigmoid head, retrained on 270 sequences for 20 epochs.
+                                                           Fair ablation baseline: isolates the effect of the evidential head from
+                                                           data/training differences relative to the released checkpoint.
+                     (b)     EDL-270                       YOLOv5s with evidential Dirichlet head, trained on 270 sequences with
+                                                           LEDL . Core comparison: same architecture, data, and epochs as (a),
+                                                           differing only in the objectness and classification terms, which are
+                                                           replaced by a two-class (background/UAV) LEDL .
+                      (c)    EDL-270 + 𝜏det                As (b), with detection-level uncertainty thresholding: detections with
+                                                           𝑢 > 𝜏det are suppressed before entering the tracker. Tests whether
+                                                           detector-level uncertainty filtering reduces false-positive-initiated
+                                                           tracks.
+                     (d)     Sigmoid-270 + TempScale       As (a), with post-hoc temperature scaling applied to sigmoid outputs.
+                                                           On 98.9% of detector-active frames there is no detection (confidence 0),
+                                                           so NLL decreases monotonically with 𝑇 and has no finite minimiser;
+                                                           𝑇 = 200 is used as a practical cap, which maps all confidences to ≈ 0.5.
+                                                           Calibration control: temperature scaling lowers Det. ECE only through
+                                                           this compression and, being monotonic, leaves switching (TrkOnAbs)
+                                                           unchanged.
+
+
+
+Table B.2: E2 ablation conditions. All conditions use the same corrected codebase (Section D), the same frozen unimodal
+backbones, and identical noise protocols. RF is evaluated clean-only except where stated. Conditions (d′ ) and (g) share identical
+per-modality noise (audio, video, and spectrogram-domain RF at 20 dB SNR); they differ only in the fusion rule and thus form a
+controlled foil pair.
+
+                  Cond.     Label                           Description
+                    (a)     Unimodal baselines              Five individual sigmoid models (Table A.5), evaluated independently.
+                                                            Establishes per-modality performance floor.
+                   (b)      Late Fusion (sigmoid)           Learned weighted combination of three sigmoid outputs. Reproduced
+                                                            baseline.
+                    (c)     GMU (sigmoid)                   Gated Multimodal Unit with softmax gating (sigmoid output). Repro-
+                                                            duced baseline.
+                   (d)      Evidential + Average            Evidential heads on all modalities; fusion by simple averaging of pre-
+                                                            dicted class probabilities 𝑝ˆ𝑘 . Isolates the effect of evidential heads from
+                                                            the DS fusion rule.
+                   (d’)     Evidential + Average + Noise    As (d), with synthetic noise injected across all modalities simultaneously
+                                                            to establish a degraded fusion baseline without DS reasoning.
+                    (e)     Evidential + DS Fusion          Evidential heads with iterative DS combination (Section 3.1.2). Core
+                                                            comparison against (b) and (c).
+                    (f)     Evidential + DS + Gating        Full EviDS-UAV: DS fusion with temporal sensor gating (Section 3.1.3).
+                                                            Tests the accuracy–efficiency trade-off. Hysteresis 𝜏high = 0.35, 𝜏low =
+                                                            0.05, 𝑁 = 10, 𝜏fused = 0.03, tuned on the validation split.
+                   (g)      Evidential + DS + RF noise      As (e), with spectrogram-domain noise added to RF (time-frequency
+                                                            masking + additive pink noise). Tests DS fusion under tri-modal degra-
+                                                            dation. This is not I/Q-faithful but provides a controlled degradation
+                                                            absent from (a)–(f) except (d′ ), where RF is evaluated clean-only.
+Table B.3: E3 ablation conditions. All conditions use a 1080/120/121 (train/tune/test) data split derived from the official 1,200
+training and 121 test sequences (10% of training held out as tune split), the same dual-stream YOLOX backbone, and identical
+evaluation protocol (MM-UAV toolkit, MOTA/HOTA/IDF1/IDs + detection ECE). OGAA spatial alignment is retained in all
+conditions. Stage 2 is retrained for all conditions (backbone + FPN frozen from the published Stage-1 weights), with checkpoint
+selection on the tune split; (f) uses the checkpoint of (e) and (g) that of (a).
+
+            Cond.   Label                      Description
+              (a)   MMA-SORT DefConv           OGAA (deformable convolution) + ADFM channel-attention fusion + sigmoid heads.
+                                               Baseline retrained under the same protocol as (c)–(e): ablation comparator.
+              (b)   MMA-SORT STN               OGAA (spatial transformer) + ADFM + sigmoid heads, 40 Stage-2 epochs as in the authors’
+                                               configuration. Second alignment variant; tests whether alignment choice interacts with
+                                               evidential components.
+              (c)   Evidential + ADFM          Replace sigmoid heads with evidential Dirichlet heads on both YOLOX streams. ADFM
+                                               feature-level channel-attention fusion retained (Fusion0/1/2 unchanged). Each stream
+                                               produces per-modality Dirichlet outputs (𝛼, 𝑢). ADFM fuses features before the heads;
+                                               the heads receive aligned+enhanced features and output per-modality evidence. Isolates
+                                               EDL head effect from fusion changes.
+              (d)   Evidential + Average       As (c), but replace ADFM channel-attention with decision-level probability averaging:
+                                               each YOLOX stream carries a full independent evidential head, and the per-anchor class
+                                               probabilities 𝑝ˆ𝑘 = 𝛼𝑘 /𝑆 from the two heads are averaged before the confidence threshold,
+                                               with RGB bounding-box geometry retained. Isolates the DS fusion rule: if (e) outperforms
+                                               (d), the gain is attributable to DS evidence combination rather than to evidential heads
+                                               alone. Mirrors E2 condition (d).
+              (e)   Evidential + DS Fusion     Core EviDS-UAV for E3. Evidential heads on both streams + DS evidence fusion at decision
+                                               level. ADFM removed; OGAA spatial alignment retained. Fusion operates on per-stream
+                                               Dirichlet outputs (𝛼 rgb , 𝑢 rgb ) and (𝛼 ir , 𝑢 ir ) after the detection heads, producing fused belief
+                                               masses and fused uncertainty. Event-based tracking association unchanged.
+              (f)   Evidential + DS + Gating   Full EviDS-UAV. As (e), with temporal sensor gating between RGB and IR streams (hys-
+                                               teresis thresholds 𝜏low , 𝜏high ; suppression window 𝑁 ). Constraint: at least one modality
+                                               always active. Tests accuracy–efficiency trade-off.
+              (g)   Baseline + TempScale       Post-hoc temperature scaling on (a) sigmoid outputs. 𝑇 fitted by NLL minimisation on
+                                               the held-out tune split. Calibration control: if (c) or (e) achieves comparable ECE to (g),
+                                               EDL provides well-calibrated uncertainty without post-hoc correction.
+C     Full Results Tables
+
+Table C.1: Full E1 results on 50 AntiUAV600 validation sequences (56,301 frames; 1,735 absent); complete version of the focused
+Table 1. Acc is IoU-based accuracy with absence penalty (Section 3.4). Det. ECE and Trk. ECE are computed over detector-active
+and tracker-active frames respectively. TrkOnAbs = fraction of absent frames where the tracker remains in control (uncertainty
+< 𝜃 𝑒ℎ ) without delegating to the detector; AbsBox = number of target-absent frames on which a box is output. Det. ECE is
+dominated by detector-active frames without a detection (confidence 0) and mainly reflects the miss rate.
+
+      Condition                                            Acc ↑      Det. ECE ↓         Trk. ECE ↓         Overall ECE ↓          TrkOnAbs          AbsBox ↓       FPS
+      Released EDTC (best.pt)                              0.576          0.877              0.040                0.246                8.6%              132         ∼20
+      (a) Sigmoid-270                                      0.572          0.866              0.041                0.232                5.5%              80          ∼20
+      (b) EDL-270                                          0.562          0.875              0.036                0.218                17.4%             290         ∼20
+      (c) EDL-270 + 𝜏det =0.5                              0.547          0.888              0.040                0.268                7.3%              117         ∼20
+      (d) Sigmoid-270 + TempScale (𝑇 =200)                 0.572          0.394              0.041               0.123†                5.5%              80          ∼20
+† Overall ECE for (d) is approximated by frame-count weighting of the temp-scaled detector confidences with unchanged tracker confidences. Bold: best per column among conditions
+(a)–(d); the released checkpoint row is reference only. Throughput is ∼20 FPS for all conditions (shared YOLOv5s + CvT-21 architecture).
+
+
+
+Table C.2: Full E2 results on 1,320 TRIDENT test segments (33 clips × 40 segments); complete version of the focused Table 2,
+adding the five unimodal backbones. Mean ± sample standard deviation across noise seeds 42/123/456; ECE is top-label (15 bins).
+RF is evaluated clean-only throughout. UAUC measures how well uncertainty ranks classification errors — 0.5 is random, 1.0 is
+perfect. Predictive entropy (UAUCent ) is computed identically for all models (from 𝑝ˆ for evidential heads); vacuity (UAUCvac ) is
+additionally reported for the evidential conditions only.
+
+             Condition                           Noise             Acc (%) ↑           Macro-F1 ↑                   ECE ↓             UAUCvac ↑       UAUCent ↑
+             Unimodal baselines (a)
+               LeNet (Audio)                     Noisy            65.30 ± 0.40       0.4547 ± 0.0085         0.3228 ± 0.0021               —             0.718
+               VGG (Audio)                       Noisy            60.58 ± 0.24       0.5175 ± 0.0049         0.3577 ± 0.0040               —             0.455
+               ResNet-10 (Video)                 Noisy            36.36 ± 0.00       0.2667 ± 0.0000         0.6359 ± 0.0000               —             0.730†
+               MobileNet (Video)                 Noisy            69.70 ± 0.00       0.6967 ± 0.0000         0.3207 ± 0.0004               —             0.158
+               ResNet-10 (RF)                    Clean            81.74 ± 0.00       0.8159 ± 0.0000         0.1491 ± 0.0000               —             0.865
+             Fusion baselines
+               (b) Late Fusion                   Noisy            92.42 ± 0.20         0.920 ± 0.002          0.154 ± 0.001                —              0.496
+               (c) GMU                           Noisy            61.44 ± 0.47         0.416 ± 0.009          0.317 ± 0.004                —              0.506
+             EviDS-UAV conditions
+               (d) EDL + Average                 Noisy           97.20 ± 0.08         0.970 ± 0.001           0.254 ± 0.001             0.880            0.942
+               (e) EDL + DS                      Noisy           97.53 ± 0.17         0.973 ± 0.002           0.091 ± 0.003             0.935            0.942
+               (f) EDL + DS + Gating             Noisy           91.82 ± 1.55         0.911 ± 0.018           0.054 ± 0.007             0.869            0.813
+             Full-degradation foil
+               (d′ ) EDL + Average               Noisy (all)      65.73 ± 0.27         0.449 ± 0.009          0.148 ± 0.004              0.726            0.727
+               (g) EDL + DS‡                     Noisy (all)      63.91 ± 0.04         0.397 ± 0.001          0.328 ± 0.002              0.812            0.778
+             † ResNet-10 (Video) UAUC is inflated by a constant-prediction artefact: the model predicts Drone 0% of the time (collapsed to the minority class),
+
+                so proximity to the 0.5 decision boundary correlates with class membership, not error likelihood.
+             ‡ (g) collapses to majority-class prediction (Drone on 99.7–99.8% of segments); its UAUC is a constant-prediction artefact of the
+
+                same kind as ResNet-10 (Video)’s, though in the opposite direction (majority- rather than minority-class collapse).
+             Bold: best per column among fusion conditions (b)–(g); unimodal rows and artefact-flagged values excluded.
+Table C.3: Full E3 results on MM-UAV (121 test sequences); complete version of the focused Table 3. ECE and UAUC are
+detection-level (RGB stream, post-NMS, IoU ≥ 0.5 to GT). Conditions (a)–(b) are the baselines retrained under the same protocol;
+(c)–(f) are evidential ablations and (g) a calibration control; (c′ ) is a diagnostic row at a lowered confidence threshold. The
+threshold conf=0.3 matches the published final_def.sh operating point: applied per-stream in (c)/(c′ ) and post-fusion in
+(d)/(e)/(f) (Section 3.6, Table E.7). Single training seed per condition. Bold: best per column among operating conditions (a), (b),
+(d)–(g); collapsed diagnostic rows are unmarked.
+
+                                                                  RGB                                              IR
+ Condition                                     MOTA ↑       HOTA ↑       IDF1 ↑     IDs ↓    MOTA ↑        HOTA ↑       IDF1 ↑     IDs ↓    ECE ↓    UAUCvac ↑      UAUC1−conf ↑
+ (a) MMA-SORT DefConv                           64.28        56.72       74.98       144       80.74        67.09       84.32      140      0.051         —              0.959
+ (b) MMA-SORT STN                               64.22        57.07       75.97       144       79.09        66.04       82.83      187      0.052         —              0.964
+ (c) Evidential + ADFM (conf=0.3)                0.02         0.70        0.15        0         1.22         5.04        2.81        2      0.475      0.817            0.893
+ (c′ ) Evidential + ADFM (conf=0.1)              0.14         1.58        0.36        0         1.87         7.19        4.51       26      0.475‡     0.817‡           0.893‡
+ (d) Evidential + Average                        55.91        54.79       71.11      291         —†           —†          —†        —†      0.035       0.960           0.957
+ (e) Evidential + DS Fusion                      56.57        55.47       72.35      270         —†           —†          —†        —†      0.036      0.972            0.959
+ (f) Evidential + DS + Gating                    56.57        55.47       72.35      270         —†           —†          —†        —†      0.036§     0.972§           0.959§
+ (g) Baseline + TempScale (𝑇 =0.626)             62.16        57.00       74.89      183       79.88        66.72       83.38       170     0.058         —              0.944
+† Conditions (d), (e), and (f) return a single fused detection in RGB coordinates (Sec. 3.6); per-stream IR metrics are structurally undefined.
+‡ (c′ ) uses the same model checkpoint as (c) and lowers only the detection threshold (new tracks still require a score above 0.7); ECE and UAUC are identical to (c), computed on the
+12,955 annotated frames of the 121 test sequences, independent of the tracker threshold.
+§ (f) uses the same model checkpoint as (e); ECE, UAUC , and UAUC
+                                                          vac            1−conf are identical to (e); its tracker output is identical to that of (e).
+D   Baseline Reproduction Deviations
+
+                             Table D.1: Consolidated reproduction deviations from published baselines.
+
+      Exp.    Deviation                                              Reason and consequence
+              Evaluation on 50 val sequences (not 250 test)          Competition evaluation server unavailable; results not directly comparable to
+       E1                                                            published leaderboard figures.
+              Acc formula uses Σ𝑞𝑡 /𝑇 (all frames)                   Matches the released evaluation code. The paper describes Σ𝑞𝑡 /𝑇 ∗ (visible frames
+                                                                     only); the difference is ≈3–4% on AntiUAV600.
+              Template update disabled                               Matches released checkpoint behaviour; intentional in the public codebase.
+              AugLy → librosa for audio noise                        AugLy is incompatible with the Snellius CUDA environment (libcudart.so
+                                                                     version mismatch). Librosa noise is demonstrably weaker than AugLy, contribut-
+       E2                                                            ing to the 9pp fusion accuracy gap over the paper.
+              RF evaluated clean-only                                Public release contains only pre-computed spectrograms; raw I/Q data unavail-
+                                                                     able for noise injection before STFT. Condition (g) applies spectrogram-domain
+                                                                     noise as a controlled alternative.
+              VGG learning rate: 10−4 (paper: 10 −3 –10 −2 )         VGG collapses to majority-class prediction at the paper’s learning rate range.
+              All checkpoints retrained from scratch                 Published checkpoints (except LeNet) are corrupt.
+              Four bug fixes applied∗                                (1) RF spectrogram augmentations removed (physically incorrect flips/rotations
+                                                                     on pre-computed spectrograms); (2) ImageNet normalisation was computed but
+                                                                     not applied in the video pipeline; (3) backbone weights were not frozen during
+                                                                     fusion training; (4) non-deterministic training seeds.
+              Tracker results written only on GT frames              MM-UAV annotates at a ∼20-frame stride. The released frame guard had been
+                                                                     removed in an earlier revision, so the tracker emitted detections on ∼2,000
+                                                                     frames/sequence against ∼110 annotated; TrackEval scores each as a false posi-
+       E3
+                                                                     tive on empty GT (∼438K FPs, MOTA ≈ −1500%). A GT-driven frame set (read
+                                                                     from gt.txt at runtime) restores writing to annotated frames only. Prerequisite
+                                                                     for any valid MOTA/HOTA.
+              Det. threshold 0.5 → 0.3; full assoc. enabled          Matches the paper’s final_def.sh. Parser defaults (conf 0.5, IoU-only matching)
+                                                                     suppress recall and admit FPs on sparse-GT sequences, independently reproduc-
+                                                                     ing the ≈ −1500% MOTA failure.
+              CLI args propagated in multiprocessing                 process_sequences() regenerated default arguments per sequence, discarding
+                                                                     all command-line tracker parameters; arguments are now deep-copied into each
+                                                                     worker. Without this the tracker silently ran on defaults.
+              Stage-1 weights loaded; import paths fixed             Published Stage-1 weights (yolox_s_2_stream) are loaded and frozen, training
+                                                                     only Stage-2 (detection heads, plus ADFM where retained). Packaging fixes
+                                                                     (module rename, tar-aware dataset loader, tar key-prefix stripping) restore the
+                                                                     repo’s intended imports with no change to training logic.
+              Stage 2 retrained on a 1,080/120 split                 MM-UAV has no validation split: its val annotation files cover the 121 test
+                                                                     sequences, which the released trainer uses to select the Stage-2 checkpoint. All
+                                                                     conditions, including the baselines, are retrained with selection on a 10% tune
+                                                                     split of the training sequences (seed 42).
+              HPC configured for Snellius/Lustre                     Stable execution required num_workers=0, pin_memory=False, CPU-first check-
+                                                                     point loading, single-threaded OpenCV, a Lustre metadata warm-up, and ex-
+                                                                     traction of the 78,738 annotation-referenced images from 1,321 tar shards.
+                                                                     Workarounds for a CUDA/cv2 deadlock and Lustre I/O contention; correct-
+                                                                     ness unaffected.
+      ∗ The four fixes correct discrepancies between the paper’s stated methodology and its published code.
+E Extended Diagnostics
+E.1 E2 Robustness and Calibration Checks
+
+Table E.1: E2 temperature scaling ablation (top-label ECE, 15 bins). 𝑇 fitted by NLL minimisation on the seed-42 validation split;
+ECE is the mean over the three noise seeds. Models hitting 𝑇 = 20 (search upper bound) exhibit extreme over-confidence. Only
+sigmoid baselines are temperature-scaled; EviDS conditions report raw evidential ECE.
+
+           Model                       𝑇       Baseline ECE          Temp-Scaled ECE                                               ΔECE
+           LeNet (Audio)             8.11            0.323                   0.090                                                −0.233
+           VGG (Audio)              20.00∗           0.358                   0.102                                                −0.256
+           ResNet-10 (Video)        20.00∗           0.636                   0.232                                                −0.404
+           MobileNet (Video)        20.00∗           0.321                   0.148                                                −0.173
+           ResNet-10 (RF)            3.52            0.149                   0.066                                                −0.083
+           Late Fusion               0.43            0.154                   0.057                                                −0.097
+           GMU                       9.23            0.317                   0.029                                                −0.288
+           EviDS fusion conditions (d)–(g) are not temperature-scaled; their raw ECE (three-seed mean, Table 2) is 0.254 (d), 0.091 (e), 0.054 (f), 0.148 (d′ ) and 0.328 (g).
+           ∗ Hit optimisation upper bound; probabilities saturated near 0 or 1.
+
+
+
+
+Table E.2: Gating efficiency decomposition for condition (f) vs. (e) on the TRIDENT test set (seed 42). Condition (1) measures
+ideal throughput with full batching; (2) isolates the batching penalty by processing one sample at a time; (3) adds the gate on
+top of streaming but does not skip encoder computation—the gate only zeros belief masses after the fact. The projected row
+subtracts per-modality encoder time weighted by observed skip rates and adds the measured gate-decision overhead.
+
+           Condition                         Mode                    Latency (ms/sample)              Throughput (FPS)                          Overhead
+           (1) Ungated DS                Batched                                0.24                         4,200                            — (ideal)
+           (2) Ungated DS               Streamed                                5.45                          184                  +5.21 ms (22× batching penalty)
+           (3) Gated DS         Streamed (no encoder skip)                      5.71                          175                     +0.26 ms (gate logic only)
+           Projected with encoder skipping
+             Gated DS         Streamed (true skip)                             ≈4.17                         ≈240              −1.28 ms (−23% vs. ungated streamed)
+           Projected latency = (2) − Σ(per-modality time × skip rate) + gate overhead.
+           Per-encoder times: Audio 2.10, Video 2.55, RF 0.56 ms; skip rates (seed 42): Audio 42.6%, Video 21.4%, RF 17.0%; gate overhead +0.26 ms.
+           Encoder-time savings ( − 1.54 ms) are projected—the benchmark always runs all encoders; only belief masses are zeroed.
+           Realising the saving requires calling only the active encoders, which the benchmark does not implement.
+
+
+
+
+Table E.3: E2 clean-test reference results (1,320 TRIDENT test segments). Noisy rows restate the three-seed means ± sample
+standard deviation of Table 2; clean rows disable test-time degradation for all modalities. Because the seed parameterises only
+the test-time noise transform, the clean pass is deterministic and identical across seeds; the zero std is by construction, not a
+measured coincidence. Conditions (d) and (e) converge to ≈99% under clean conditions, confirming their noisy-test gaps are
+degradation-driven; the gated condition (f) reaches only 97.35% because the gate fires even on clean inputs (see note).
+
+                                              Condition                                 Acc (%) ↑       Macro-F1 ↑            ECE ↓
+                                              (d) EDL + Average (noisy)                97.20 ± 0.08     0.970 ± 0.001     0.254 ± 0.001
+                                              (d) EDL + Average (clean)                98.79 ± 0.00     0.987 ± 0.000     0.127 ± 0.000
+                                              (e) EDL + DS (noisy)                     97.53 ± 0.17     0.973 ± 0.002     0.091 ± 0.003
+                                              (e) EDL + DS (clean)                     99.02 ± 0.00     0.989 ± 0.000     0.016 ± 0.000
+                                              (f) EDL + DS + Gating (noisy)            91.82 ± 1.55     0.911 ± 0.018     0.054 ± 0.007
+                                              (f) EDL + DS + Gating (clean)            97.35 ± 0.00     0.971 ± 0.000     0.033 ± 0.000
+Clean evaluation uses the same checkpoints as the noisy evaluation with test-time degradation disabled (Section 3.5). Even on clean inputs, audio uncertainty exceeds 𝜏high on 11.7%
+of segments, which keeps the audio stream gated off for 53.9% of clean segments: under the canonical belief-mass construction these interventions cost accuracy (97.35% vs. 99.02%).
+   Belief-mass construction (E2 robustness check). Dempster–Shafer fusion maps each modality’s evidential output to a basic probability
+assignment, and more than one valid assignment exists. The reported E2 results use the canonical belief-mass construction 𝑏 = 𝑒/𝑆 ≡ 𝑝ˆ −𝑢/𝐾
+(Equation 3); an alternative valid construction, 𝑏 = 𝑝ˆ (1 − 𝑢), was also evaluated over the saved per-modality outputs. Both satisfy the
+basic-probability-assignment condition 𝑘 𝑏𝑘(𝑚) + 𝑢 (𝑚) = 1, and because the per-modality heads are trained independently of the fusion rule,
+                                       Í
+the comparison requires no retraining. The Dempster–Shafer-versus-average ordering reverses between the two constructions — DS leads by
+0.15–0.61 pp under the canonical construction, the average by 0.56 pp under the alternative — but both margins fall within bootstrap noise:
+the canonical-construction margin is the same DS-vs-average comparison already tested in Section 4 (𝑝 = 0.332); the alternative-construction
+margin, newly tested here, gives 95% CI [−1.82, +3.03] pp (𝑝 = 0.32). So the absence of a detectable difference between DS fusion and simple
+averaging (Section 4) does not depend on the choice of construction.
+
+E.2      Crop-Level Control (E3)
+Table E.4: E3 crop-level control: vacuity UAUC over detection crops evaluated through the same frozen evidential model
+with no retraining. Crops use a 1.5× context margin around each detection box, resized to 640 × 640 with aspect-preserving
+zero-padding, drawn from detections at the analysis floor (conf=0.001) on a 15% random subsample of test-set image IDs
+(seed 42), a computational subsample within the 121 test sequences rather than a separate data split; UAUC over matched vs.
+unmatched labels is prevalence-invariant, so balancing is unnecessary. Aggregate CIs are sequence-clustered over the full 121
+test sequences (resampled with repeats). Each row is one checkpoint; the same crop is fed to both streams and vacuity is read
+from the RGB head. Anchor-level reference values (all detections) from Table 3.
+
+           Checkpoint                   Anchor-level          Crop aggregate [95% CI]                           Small                        Medium                Large
+           Averaging-trained (d)              0.960               0.714 [0.684, 0.736]           0.732 [0.700, 0.756] (𝑛=25,314)         0.619 (𝑛=1,089)       0.615 (𝑛=235)
+           DS-trained (e)                     0.972               0.605 [0.554, 0.646]           0.583 [0.527, 0.629] (𝑛=25,033)         0.688 (𝑛=1,164)       0.495 (𝑛=226)
+Scale strata use the experiment’s bins on source-box area: small < 200 px2 , medium 200–1000 px2 , large > 1000 px2 . The small-object stratum dominates both aggregates; the
+medium and large strata are reported descriptively (𝑛 too small for clustered inference). The fine-tuning arm of the original control design is excluded: its training loss was identically
+zero (a 𝐾=1 loss-degeneracy bug, Section 3.2), so no weights were updated.
+
+
+
+E.3      Uncertainty-Ranking Diagnostics (E1, E3)
+Table E.5: E1 detector-level uncertainty diagnostics (50 val sequences). Columns report UAUC of detector vacuity 𝑢 and of
+confidence 1 − 𝑝 uav against false positives, and mean vacuity on correct detections versus false positives (115 and 98 TPs; 6 and 5
+FPs). With only 5–6 false positives across all sequences, UAUC is not reliably estimable.
+
+                                           Condition              UAUC𝑢→FP           UAUC (1−𝑝 )→FP          𝑢¯ (correct)     𝑢¯ (FP)     𝑁 FP
+                                           EDL-270                     0.54                 0.76                 0.44           0.45        6
+                                           EDL-270 + 𝜏det              0.58                 0.82                 0.41           0.43        5
+
+
+Table E.6: E1 detector vacuity by challenge attribute (EDL-270). Means are computed over all detector-active frames of the 18
+attribute-annotated validation sequences (∼12K frames, predominantly background), not over matched detections; on frames
+without a detection the recorded value is the mean vacuity over all anchors of the frame. These means therefore describe
+whole-frame, mostly background evidence rather than detection uncertainty; all effect sizes are negligible (|𝑑 | < 0.15) and no
+difficulty signal can be inferred.
+
+                                 Attribute                                    𝑢¯ (inactive)      𝑢¯ (active)         Δ𝑢        Cohen’s 𝑑         𝑁 active
+                                 Occlusion                                       0.0210            0.0186        −0.0024          −0.072           138
+                                 Fast Motion                                     0.0206            0.0231        +0.0025          +0.075          1 831
+                                 Scale Variation                                 0.0210            0.0193        −0.0017          −0.050            43
+                                 IR Crossover                                    0.0238            0.0203        −0.0035          −0.085          2 077
+                                 Dynamic Background Clusters                     0.0207            0.0223        +0.0016          +0.048          2 178
+                                 Target Scale                                    0.0200            0.0245        +0.0045          +0.110          2 332
+Table E.7: E3 RGB detection–tracking decomposition across confidence thresholds (MM-UAV test set, 121 sequences, GT = 28,017
+boxes). Condition (c) is reported at three thresholds to examine the effect of the confidence threshold: correct detections are
+present at the analysis floor (conf = 0.001), but almost none survive tracking at conf = 0.1 (c′ , which lowers only the detection
+threshold; new tracks still require a score above 0.7) or 0.3. The baseline and the decision-level fusion condition (d) are shown at
+the operating threshold for reference. The (d) versus (a) comparison shows that averaging improves recall (fewer false negatives)
+but adds false positives and identity switches, and the false-positive cost drives the MOTA gap. MOTA is not reported at the
+analysis floor (conf=0.001 is a detection-count diagnostic, not an operating point; ∼16,500 false positives would dominate any
+meaningful tracking metric).
+
+   Condition                       conf      TP ↑       FP ↓       FN ↓      Recall ↑                                        MOTA ↑
+   (c) Evidential + ADFM           0.001     23,743    16,483       —           —                                               —†
+   (c′ ) Evidential + ADFM          0.1        80        42       27,937       0.3%                                            0.1%
+   (c) Evidential + ADFM            0.3        30        23       27,987       0.1%                                            0.0%
+   (a) MMA-SORT (baseline)           0.3     21,993     3,839      6,024      78.5%                                            64.3%
+   (d) Evidential + Average          0.3     22,646     6,690      5,371      80.8%                                            55.9%
+   † Analysis-floor row counts detections with IoU ≥ 0.5 to any GT box (no tracker; not one-to-one, so FN and recall are undefined); all other rows are TrackEval outputs.
+
+
+
+
+E.4   Reliability and Gate-Sweep Figures (E1, E2)
+
+
+
+
+Figure E.1: Temporal gate hyperparameter sweep (seed 42, 1,320 test segments; 664 configurations), evaluated offline over
+cached encoder outputs under the canonical belief-mass construction. Marker shapes denote the suppression window 𝑁 ; the
+grey dashed line is the ungated DS baseline. (a) Accuracy versus mean skip rate, which is bimodal — only low-skip configurations
+preserve accuracy (★ = best configuration; ▲ = as-run condition (f)). (b) Projected end-to-end latency versus skip rate; savings
+are projected, as the benchmark evaluates every encoder before the gate decision (Table E.2). The best configuration (★) was
+selected on the test split.
+Figure E.2: Reliability diagrams. Top, E1 (left to right): conditions (a) Sigmoid-270, (b) EDL-270, (c) EDL-270+𝜏det , and (d) Sigmoid-
+270+TempScale (𝑇 =200), each showing overall, detector, and tracker curves; the detector curves are dominated by detector-active
+frames without a detection (confidence 0), so they mainly reflect the miss rate, and in (d) temperature scaling at its search bound
+maps all detector confidences to ≈ 0.5. Bottom, E2 (top-label confidence; segments of the three noise seeds pooled, ECE is the
+three-seed mean; noisy test protocol): upper row, the five unimodal backbones and the baseline fusion heads (Late Fusion, GMU)
+— the ResNet-10 (Video) panel concentrates all predictions in the top-confidence bin at 36% accuracy, a constant-prediction
+collapse to the minority class (Appendix Table C.2); lower row, the evidential fusion conditions (d), (e), (f) and (g): averaging (d) is
+under-confident, DS (e) and gated DS (f) lie close to the diagonal, and the all-noise foil (g) is over-confident. Bars show accuracy
+per confidence bin; the shaded part is the gap to the diagonal. Curves or bars above the diagonal indicate under-confidence;
+below, over-confidence.
+F Methodology Overview
+
+
+
+
+           Figure F.1: Framework overview of the general evidential pipeline and three experiments testing individual components.
+

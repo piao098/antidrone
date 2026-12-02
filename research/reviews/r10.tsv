@@ -1,0 +1,26 @@
+core_id	decision	task_scope	fusion_level	quantitative_evidence	judgment
+C226	method_transfer	road object detection/tracking with mmWave radar and RGB	early neural sensor fusion	17.39 FPS on embedded implementation	Useful real-time neural fusion comparator, but raw/feature fusion rather than processed-track fusion
+C227	exclude_domain	butterfly geolocation from light and temperature	multimodal neural regression	Latitude MAE below 1.7 degrees and longitude MAE below 0.6 degrees	Different sensing physics, time scale, and target-tracking problem
+C228	duplicate	butterfly geolocation from light and temperature	multisensor neural regression	Latitude MAE below 1.5 degrees and longitude MAE below 0.5 degrees	Preprint/conference version pair with C227 and outside target domain
+C229	background	Internet of Robotic Things systematic review	review of detection and fusion tools	105 sources selected from 379 eligible	Broad background only; no target-state fusion method
+C230	exclude_task_reversed	object detection inside remote-sensing imagery	parallel Cascade R-CNN feature fusion	Claims improvement on DOTA without abstract values	Multimodal label is internal image-feature fusion, not physical sensor-output fusion
+C231	exclude_task_reversed	UGV path planning and control	CNN/LIO-SAM map plus DDPG and MPC	Path 42.5 m; success 98.7% versus 85.4%	Planning/control objective rather than estimation of an external target
+C232	method_transfer	camera-LiDAR 3D object detection	multi-task multi-level learned fusion	Led KITTI 2D/3D/BEV benchmarks and operated real time	Foundational learned multisensor perception baseline, not reliability-aware track fusion
+C233	method_transfer	preceding-vehicle future trajectory prediction	processed trajectory plus Transformer prediction	Real-world Wuhan data; abstract omits numerical errors	Relevant future-risk head precedent after sensor fusion
+C234	background	UAV ownship obstacle avoidance and target tracking review	review of LiDAR/vision/IMU fusion	Qualitative superiority over single sensors	Useful architecture map but not counter-UAV output fusion evidence
+C235	method_transfer	indoor target tracking using two mmWave radars	alignment, synchronization, clustering and UKF	Experimental comparison reports improved tracking; abstract omits values	Relevant same-modality asynchronous alignment and output-tracking baseline
+C236	exclude_task_reversed	mobile-robot collision avoidance	implicit raw-sensor fusion into PPO policy	Improved path, time, success and smoothness; values omitted	Outputs control velocity rather than target state distribution
+C237	background	multimodal remote-sensing object detection	early cross-channel attention	Claims competitive/superior results; abstract values unavailable	Feature-level imagery fusion, not processed sensor reports
+C238	background	multimodal remote-sensing object detection	channel/spatial exchange feature fusion	76.72% mAP50; 7.3 MB model	Efficient small-object fusion reference, but no reliability or output-level tracking
+C239	exclude_task_reversed	UGV end-to-end trajectory planning	BEV fusion and distilled decision network	ADE 0.88 m, FDE 1.32 m, 46 ms	Predicts ownship plan, not best estimate of an observed target
+C240	background	deep-learning multi-object tracking review	review	No standalone experimental result	General tracking map only
+C241	method_transfer	energy-constrained target-tracking sensor scheduling	ANN energy model, EKF fusion and ADP scheduling	Simulation reports feasibility/efficiency; values omitted	Useful active-sensing and value-of-information baseline
+C242	background	autonomous-vehicle detection survey	review of multimodal and foundation-model fusion	No standalone method result	Architecture/dataset background only
+C243	exclude_domain	TikTok sexism classification	text reconstruction and physiological gated fusion	First place in several challenge tracks	No physical-target estimation relevance
+C244	method_transfer	camera localization with degraded or missing modalities	variational product-of-experts plus attention	Extensive RGB-D evaluation; abstract omits values	Strong missing-modality probabilistic-fusion precedent, although ownship localization
+C245	method_transfer	association of interrupted track segments	dual contrast metric network	True association rate +1.3% at long interruptions	Directly relevant learned association component for track-to-track fusion
+C246	method_transfer	RGB-IR object detection under semantic conflict	conflict rectification and selected fusion	State-of-the-art claim; abstract omits values	Relevant conflict-aware fusion precedent, but feature-level and uncalibrated
+C247	background	multimodal remote-sensing detection survey	review	No standalone result	Dataset and method background only
+C248	exclude_domain	pilot cognitive workload estimation	cross-modal physiological Transformer	AUC 0.998, F1 97.95	Different state, sensors, and failure semantics
+C249	background	WSN target-tracking review	review	No standalone result	Broad survey without a validated fusion contribution
+C250	method_transfer	LiDAR-camera 3D object detection	bidirectional temporal BEV fusion	71.2% mAP and 73.3% NDS	Strong temporal cross-modal comparator, not processed-report uncertainty fusion
