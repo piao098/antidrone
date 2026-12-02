@@ -3,6 +3,12 @@
 状态：研究构想 v0.1  
 记录日期：2026-12-02
 
+相关研究资料：
+
+- `research/datasets.md`：公开数据集和可用数据量估算。
+- `research/catalog.csv`：数据集结构化清单。
+- `research/simulation.md`：仿真能力、平台和实施路线。
+
 ## 核心架构
 
 ```text
