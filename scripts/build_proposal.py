@@ -118,11 +118,11 @@ def configure_styles(doc: Document) -> None:
     styles = doc.styles
     normal = styles["Normal"]
     normal.font.name = "Times New Roman"
-    normal.font.size = Pt(12)
+    normal.font.size = Pt(11)
     normal._element.rPr.rFonts.set(qn("w:eastAsia"), "宋体")
-    normal.paragraph_format.line_spacing_rule = WD_LINE_SPACING.ONE_POINT_FIVE
+    normal.paragraph_format.line_spacing = 1.4
     normal.paragraph_format.space_after = Pt(0)
-    normal.paragraph_format.first_line_indent = Pt(24)
+    normal.paragraph_format.first_line_indent = Pt(21)
 
     title = styles["Title"]
     title.font.name = "Times New Roman"
@@ -137,9 +137,9 @@ def configure_styles(doc: Document) -> None:
         title_ppr.remove(title_border)
 
     for style_name, size, font in [
-        ("Heading 1", 16, "黑体"),
-        ("Heading 2", 14, "黑体"),
-        ("Heading 3", 12, "黑体"),
+        ("Heading 1", 15, "黑体"),
+        ("Heading 2", 12.5, "黑体"),
+        ("Heading 3", 11, "黑体"),
     ]:
         style = styles[style_name]
         style.font.name = "Times New Roman"
@@ -148,8 +148,8 @@ def configure_styles(doc: Document) -> None:
         style.font.color.rgb = RGBColor(0, 0, 0)
         style._element.rPr.rFonts.set(qn("w:eastAsia"), font)
         style.paragraph_format.keep_with_next = True
-        style.paragraph_format.space_before = Pt(10 if style_name != "Heading 1" else 16)
-        style.paragraph_format.space_after = Pt(6)
+        style.paragraph_format.space_before = Pt(8 if style_name != "Heading 1" else 12)
+        style.paragraph_format.space_after = Pt(4)
 
 
 def add_cover(doc: Document, title_text: str) -> None:
@@ -210,30 +210,30 @@ def add_table(doc: Document, rows: list[list[str]]) -> None:
         cell.text = text
         set_cell_shading(cell, "1F4E78")
         cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-        set_cell_margins(cell)
+        set_cell_margins(cell, 45, 65, 45, 65)
         p = cell.paragraphs[0]
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         for run in p.runs:
             set_east_asia(run, "黑体")
             run.font.bold = True
             run.font.color.rgb = RGBColor(255, 255, 255)
-            run.font.size = Pt(9.5)
+            run.font.size = Pt(9)
     for row_index, row in enumerate(rows[1:]):
         cells = table.add_row().cells
         for col_index, text in enumerate(row):
             cell = cells[col_index]
             cell.text = text
             cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-            set_cell_margins(cell)
+            set_cell_margins(cell, 45, 65, 45, 65)
             if row_index % 2 == 1:
                 set_cell_shading(cell, "F3F7FA")
             p = cell.paragraphs[0]
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER if len(text) < 18 else WD_ALIGN_PARAGRAPH.LEFT
             p.paragraph_format.first_line_indent = Pt(0)
-            p.paragraph_format.line_spacing = 1.15
+            p.paragraph_format.line_spacing = 1.0
             for run in p.runs:
                 set_east_asia(run, "宋体")
-                run.font.size = Pt(9.5)
+                run.font.size = Pt(9)
     doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
 
@@ -257,10 +257,10 @@ def add_rich_paragraph(doc: Document, text: str, style=None, indent=True) -> Non
     if re.match(r"^\[\d+\]", text):
         p.paragraph_format.left_indent = Cm(0.74)
         p.paragraph_format.first_line_indent = Cm(-0.74)
-        p.paragraph_format.line_spacing = 1.2
-        p.paragraph_format.space_after = Pt(3)
+        p.paragraph_format.line_spacing = 1.05
+        p.paragraph_format.space_after = Pt(1)
         for run in p.runs:
-            run.font.size = Pt(10.5)
+            run.font.size = Pt(9.5)
     return p
 
 
@@ -277,11 +277,17 @@ def parse_markdown(doc: Document, text: str) -> None:
             p = doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p.paragraph_format.first_line_indent = Pt(0)
-            p.add_run().add_picture(str(FIGURE), width=Inches(5.35))
+            p.add_run().add_picture(str(FIGURE), width=Inches(5.0))
             cap = doc.add_paragraph("图1 研究技术路线")
             cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
             cap.paragraph_format.first_line_indent = Pt(0)
-            cap.paragraph_format.space_after = Pt(8)
+            cap.paragraph_format.space_after = Pt(3)
+            i += 1
+            continue
+        if line == "# 导师意见与开题小组意见":
+            page_break = doc.add_paragraph()
+            page_break.add_run().add_break(WD_BREAK.PAGE)
+            doc.add_paragraph(line[2:], style="Heading 1")
             i += 1
             continue
         if line.startswith("# "):
@@ -341,8 +347,8 @@ def build() -> None:
     section.page_height = Cm(29.7)
     section.page_width = Cm(21.0)
     section.top_margin = Cm(2.5)
-    section.bottom_margin = Cm(2.4)
-    section.left_margin = Cm(3.0)
+    section.bottom_margin = Cm(2.3)
+    section.left_margin = Cm(2.8)
     section.right_margin = Cm(2.5)
     configure_styles(doc)
     add_cover(doc, title)
