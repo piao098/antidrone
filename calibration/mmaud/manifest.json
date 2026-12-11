@@ -1,0 +1,31 @@
+{
+  "dataset": "MMAUD",
+  "retrieved_at": "2026-12-12",
+  "canonical_repository": "https://huggingface.co/datasets/Yuan-Shenghai/MMAUD",
+  "retrieved_via": "https://hf-mirror.com/datasets/Yuan-Shenghai/MMAUD",
+  "files": {
+    "left.yaml": {
+      "source_path": "calibration/fisheye/left/we_want_rgb-camchain.yaml",
+      "git_blob_oid": "b99d7201c825cf6905c06079a911faf781315aad",
+      "sha256": "b42688b82271895dcdbe1c7cb34b128f1413c7f6d61a6bb9476d12e76a2003c3",
+      "bytes": 348
+    },
+    "right.yaml": {
+      "source_path": "calibration/fisheye/right/we_want_rgb-camchain.yaml",
+      "git_blob_oid": "836baebee0040226612d20e7bf3706520767ae41",
+      "sha256": "437407ba57e75c633b003769b5b191eec9331a1f0cd60ec33fb0224d0b502e38",
+      "bytes": 348
+    }
+  },
+  "model": {
+    "camera_model": "omni",
+    "distortion_model": "radtan",
+    "intrinsics_order": ["xi", "fu", "fv", "cu", "cv"],
+    "distortion_order": ["k1", "k2", "p1", "p2"]
+  },
+  "sequence_mapping": {
+    "paired_image_order": ["left", "right"],
+    "status": "working_assumption",
+    "reason": "The sequence stores one 2560x960 image without CameraInfo or TF. The split order follows the existing dataset-facing convention, but the bag alone cannot independently prove the half-to-camera identity."
+  }
+}

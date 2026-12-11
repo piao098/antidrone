@@ -207,7 +207,22 @@ def run(args: argparse.Namespace) -> dict:
     audio_path, vision_path = Path(args.audio_features), Path(args.vision_reports)
     base = load_jsonl(base_path)
     audio = {x["timestamp"]: x for x in load_jsonl(audio_path)}
-    vision = {x["image_path"]: x for x in load_jsonl(vision_path)}
+    vision_records = load_jsonl(vision_path)
+    vision = {x["image_path"]: x for x in vision_records}
+    vision_has_bearings = any(
+        record.get("bearing_model") is not None
+        for record in vision_records[:10]
+    )
+    vision_calibration = {}
+    vision_mapping_status = None
+    if vision_has_bearings and vision_records:
+        vision_calibration = {
+            side: view.get("calibration_sha256")
+            for side, view in vision_records[0].get("views", {}).items()
+            if view.get("calibration_sha256")
+        }
+        vision_mapping_status = vision_records[0].get(
+            "bearing_model", {}).get("paired_image_order_status")
     by_topic: dict[str, list[dict]] = defaultdict(list)
     for record in load_jsonl(radar_path):
         by_topic[record["topic"]].append(record)
@@ -273,7 +288,15 @@ def run(args: argparse.Namespace) -> dict:
             "Leica target is world position",
             "LiDAR and Livox candidates remain in unregistered sensor frames",
             "radar candidates remain in the bag frame",
-            "vision detections remain in uncalibrated fisheye pixels"],
+            ("vision includes per-camera unit bearings from official omni+radtan "
+             "intrinsics, but has no metric depth or cross-sensor extrinsics"
+             if vision_has_bearings else
+             "vision detections remain in uncalibrated fisheye pixels")],
+        "vision_representation": (
+            "pixels_plus_official_intrinsics_bearing"
+            if vision_has_bearings else "uncalibrated_fisheye_pixels"),
+        "vision_calibration_sha256": vision_calibration,
+        "vision_mapping_status": vision_mapping_status,
         "source_sha256": {str(p): sha256(p) for p in
                           (base_path, radar_path, audio_path, vision_path)},
         "output": {"path": str(output), "sha256": sha256(output),

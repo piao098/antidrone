@@ -1,0 +1,5 @@
+# Preserve byte-stable source calibration and generated report hashes.
+calibration/mmaud/*.yaml text eol=lf
+calibration/mmaud/*.json text eol=lf
+data/processed/mmaud_v1_m3/bearing/*.json text eol=lf
+data/processed/mmaud_v1_m3/bearing/*.jsonl text eol=lf

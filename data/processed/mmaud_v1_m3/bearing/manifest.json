@@ -1,0 +1,49 @@
+{
+  "dataset": "MMAUD V1 Mavic3",
+  "representation": "single_time_compact_sensor_reports",
+  "rows": 833,
+  "split": {
+    "rows": 833,
+    "split_counts": {
+      "train": 571,
+      "gap": 10,
+      "validation": 252
+    },
+    "validation_fraction": 0.3025210084033613,
+    "method": "continuous_time",
+    "validation_start_timestamp": 1692847006.7297807,
+    "gap_start_timestamp": 1692847004.7297807,
+    "gap_seconds": 2.0
+  },
+  "coordinate_limitations": [
+    "Leica target is world position",
+    "LiDAR and Livox candidates remain in unregistered sensor frames",
+    "radar candidates remain in the bag frame",
+    "vision includes per-camera unit bearings from official omni+radtan intrinsics, but has no metric depth or cross-sensor extrinsics"
+  ],
+  "vision_representation": "pixels_plus_official_intrinsics_bearing",
+  "vision_calibration_sha256": {
+    "left": "b42688b82271895dcdbe1c7cb34b128f1413c7f6d61a6bb9476d12e76a2003c3",
+    "right": "437407ba57e75c633b003769b5b191eec9331a1f0cd60ec33fb0224d0b502e38"
+  },
+  "vision_mapping_status": "working_assumption",
+  "source_sha256": {
+    "reports/m3_reports.jsonl": "e1c535b79d32702fa47de141688335aad62641826f5d649f6605bc163408215a",
+    "reports/bag/radar_reports.jsonl": "0be2101c30a6580db2e036398e088f63ed95ec1c4f22142876f79f1b303f6284",
+    "reports/audio_features.jsonl": "df31ef0d0c26460e3a953a71b8173e17303c11f3801d1ff0bfb8b45360560548",
+    "reports/bearing/vision.jsonl": "9fbcde07f159bf4e815ca769861bf01a1e8085654604fbd87160d8cc42b48d07"
+  },
+  "output": {
+    "path": "reports/bearing/model_input.jsonl",
+    "sha256": "5067950d10c7591b4ae217102275f5a578c48204904df08997f38ea3184a05f6",
+    "bytes": 24545774
+  },
+  "schema": "reports/bearing/schema.json",
+  "parameters": {
+    "tolerance_seconds": 0.1,
+    "lidar_top_k": 32,
+    "radar_top_k": 16,
+    "radar_eps": 0.8,
+    "radar_min_samples": 2
+  }
+}

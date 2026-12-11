@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MMAUD compact single-time fusion record",
+  "type": "object",
+  "required": [
+    "timestamp",
+    "split",
+    "inputs",
+    "target"
+  ],
+  "properties": {
+    "timestamp": {
+      "type": "number"
+    },
+    "split": {
+      "enum": [
+        "train",
+        "gap",
+        "validation"
+      ]
+    },
+    "inputs": {
+      "type": "object",
+      "required": [
+        "vision",
+        "lidar_360",
+        "livox_avia",
+        "radar_tracks",
+        "radar_points",
+        "audio"
+      ]
+    },
+    "target": {
+      "type": "object",
+      "required": [
+        "position_world"
+      ],
+      "properties": {
+        "position_world": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number"
+          }
+        }
+      }
+    }
+  }
+}
