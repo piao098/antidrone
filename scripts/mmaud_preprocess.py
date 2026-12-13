@@ -8,15 +8,17 @@ for point-cloud clusters in the sensor coordinate frame.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import io
 import json
 import math
 import zipfile
 from bisect import bisect_left
 from collections import defaultdict
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 import numpy as np
+import cv2
 from scipy.spatial import cKDTree
 
 SENSORS = ("image", "lidar_360", "livox_avia", "radar_enhance_pcl")
@@ -26,8 +28,41 @@ def timestamp_from_name(name: str) -> float:
     return float(PurePosixPath(name).stem)
 
 
-def load_array(zf: zipfile.ZipFile, name: str) -> np.ndarray:
-    return np.load(io.BytesIO(zf.read(name)), allow_pickle=False)
+@contextmanager
+def open_source(source: str):
+    path = Path(source)
+    if path.is_dir():
+        yield path
+    else:
+        with zipfile.ZipFile(path) as archive:
+            yield archive
+
+
+def source_names(source: Path | zipfile.ZipFile) -> list[str]:
+    if isinstance(source, zipfile.ZipFile):
+        return source.namelist()
+    return [p.relative_to(source).as_posix() for p in source.rglob("*")
+            if p.is_file() and p.suffix.lower() in {".npy", ".png", ".jpg", ".jpeg"}]
+
+
+def load_array(source: Path | zipfile.ZipFile, name: str) -> np.ndarray:
+    suffix = PurePosixPath(name).suffix.lower()
+    if isinstance(source, zipfile.ZipFile):
+        payload = source.read(name)
+        if suffix in {".jpg", ".jpeg", ".png"}:
+            image = cv2.imdecode(np.frombuffer(payload, dtype=np.uint8),
+                                 cv2.IMREAD_COLOR)
+            if image is None:
+                raise ValueError(f"could not decode image {name}")
+            return image
+        return np.load(io.BytesIO(payload), allow_pickle=False)
+    path = source.joinpath(*PurePosixPath(name).parts)
+    if suffix in {".jpg", ".jpeg", ".png"}:
+        image = cv2.imread(str(path), cv2.IMREAD_COLOR)
+        if image is None:
+            raise ValueError(f"could not decode image {name}")
+        return image
+    return np.load(path, allow_pickle=False)
 
 
 def clusters(points: np.ndarray, eps: float, min_samples: int) -> list[dict]:
@@ -101,12 +136,15 @@ def nearest(items: list[tuple[float, str]], times: list[float], target: float,
 
 def run(archive: str, output: str, tolerance: float = 0.1,
         lidar_eps: float = 0.35, radar_eps: float = 0.8,
-        min_samples: int = 4) -> dict:
-    with zipfile.ZipFile(archive) as zf:
+        min_samples: int = 4, sequence: str | None = None) -> dict:
+    with open_source(archive) as zf:
         groups: dict[str, list[tuple[float, str]]] = defaultdict(list)
-        for name in zf.namelist():
+        for name in source_names(zf):
             p = PurePosixPath(name)
-            if len(p.parts) != 3 or p.suffix not in (".npy", ".png"):
+            if len(p.parts) != 3 or p.suffix.lower() not in (
+                    ".npy", ".png", ".jpg", ".jpeg"):
+                continue
+            if sequence is not None and p.parts[0] != sequence:
                 continue
             sensor = p.parts[1]
             if sensor == "ground_truth" or sensor in SENSORS:
@@ -155,7 +193,8 @@ def run(archive: str, output: str, tolerance: float = 0.1,
                     report["sensors"][sensor] = entry
                     counts[sensor] += int(entry["valid"])
                 out.write(json.dumps(report, separators=(",", ":")) + "\n")
-    return {"ground_truth_frames": len(gt), "valid_reports": dict(counts),
+    return {"sequence": sequence, "ground_truth_frames": len(gt),
+            "valid_reports": dict(counts),
             "tolerance_seconds": tolerance, "output": output}
 
 
@@ -167,9 +206,11 @@ def main() -> None:
     ap.add_argument("--lidar-eps", type=float, default=0.35)
     ap.add_argument("--radar-eps", type=float, default=0.8)
     ap.add_argument("--min-samples", type=int, default=4)
+    ap.add_argument("--sequence")
     args = ap.parse_args()
     print(json.dumps(run(args.archive, args.output, args.tolerance,
-                         args.lidar_eps, args.radar_eps, args.min_samples), indent=2))
+                         args.lidar_eps, args.radar_eps, args.min_samples,
+                         args.sequence), indent=2))
 
 
 if __name__ == "__main__":
